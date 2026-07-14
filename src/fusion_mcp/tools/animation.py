@@ -126,7 +126,13 @@ def _animatable_error(operation: str, input_id: str, input_attrs: dict[str, Any]
     return None
 
 
-def fusion_set_keyframe(node_name: str, input_name: str, frame: Any, value: Any) -> dict[str, Any]:
+def fusion_set_keyframe(
+    node_name: str,
+    input_name: str,
+    frame: Any,
+    value: Any,
+    replace: bool = False,
+) -> dict[str, Any]:
     operation = "fusion_set_keyframe"
     comp, tool, input_id, input_link, input_attrs, error = _input_context(
         operation, node_name, input_name
@@ -160,24 +166,34 @@ def fusion_set_keyframe(node_name: str, input_name: str, frame: Any, value: Any)
         ) | {"requested_state": {"frame": frame_value, "value": plain_value(value)}}
 
     previous = _animation_state(input_link, input_attrs)
-    if previous["state_type"] == "expression":
-        return _occupied_state(operation, previous, "expression")
-    if previous["state_type"] == "modifier":
-        return _occupied_state(operation, previous, "modifier")
-    if any(item["frame"] == frame_value for item in previous["keyframes"]):
+    if previous["state_type"] in {"expression", "modifier"} and not replace:
+        return _occupied_state(operation, previous, previous["state_type"])
+    if previous["state_type"] == "modifier" and replace:
+        return _occupied_state(operation, previous, "unsupported modifier")
+    if previous["state_type"] == "keyframed" and not replace:
+        return _occupied_state(operation, previous, "keyframed")
+    if any(item["frame"] == frame_value for item in previous["keyframes"]) and not replace:
         return failure(
             operation=operation,
             error_code="KEYFRAME_EXISTS",
             error_message=f"Keyframe already exists at frame {frame_value}.",
             likely_cause="Replacing keyframes is not implicit.",
-            suggested_fix="Delete the existing keyframe first, then set a new one.",
+            suggested_fix="Delete the existing keyframe first, or retry with replace=true.",
         ) | {"previous_state": previous, "requested_state": {"frame": frame_value, "value": plain_value(value)}}
 
     modifier_name = "Path" if input_attrs.get("INPS_DataType") == "Point" else "BezierSpline"
     try:
         with composition_edit_scope(comp, f"Set keyframe {node_name}.{input_id}"):
+            if previous["state_type"] == "expression" and replace:
+                safe_call(input_link, "SetExpression", None)
             if previous["state_type"] == "static":
-                result = safe_call(tool, "AddModifier", input_id, modifier_name)
+                previous_time = current_time_for(comp)
+                _set_comp_time(comp, frame_value)
+                try:
+                    result = safe_call(tool, "AddModifier", input_id, modifier_name)
+                finally:
+                    if previous_time is not None and previous_time != frame_value:
+                        _set_comp_time(comp, previous_time)
                 if result is False:
                     raise RuntimeError(f"Fusion returned false from AddModifier({modifier_name!r}).")
             input_link[frame_value] = coerced
@@ -195,7 +211,13 @@ def fusion_set_keyframe(node_name: str, input_name: str, frame: Any, value: Any)
         operation,
         comp,
         previous,
-        {"node_name": node_name, "input_id": input_id, "frame": frame_value, "value": plain_value(value)},
+        {
+            "node_name": node_name,
+            "input_id": input_id,
+            "frame": frame_value,
+            "value": plain_value(value),
+            "replace": replace,
+        },
         confirmed,
         f"Set keyframe on {node_name}.{input_id} at frame {frame_value}.",
     )
@@ -327,7 +349,12 @@ def fusion_clear_keyframes(node_name: str, input_name: str, confirm: bool = Fals
     )
 
 
-def fusion_set_expression(node_name: str, input_name: str, expression: str) -> dict[str, Any]:
+def fusion_set_expression(
+    node_name: str,
+    input_name: str,
+    expression: str,
+    replace: bool = False,
+) -> dict[str, Any]:
     operation = "fusion_set_expression"
     comp, _tool, input_id, input_link, input_attrs, error = _input_context(
         operation, node_name, input_name
@@ -350,11 +377,18 @@ def fusion_set_expression(node_name: str, input_name: str, expression: str) -> d
         return animatable
 
     previous = _animation_state(input_link, input_attrs)
-    if previous["state_type"] in {"expression", "keyframed", "modifier"}:
+    if previous["state_type"] in {"expression", "keyframed", "modifier"} and not replace:
         return _occupied_state(operation, previous, previous["state_type"])
+    if previous["state_type"] == "modifier" and replace:
+        return _occupied_state(operation, previous, "unsupported modifier")
 
     try:
         with composition_edit_scope(comp, f"Set expression {node_name}.{input_id}"):
+            if previous["state_type"] == "keyframed" and replace:
+                modifier, _modifier_type = _connected_modifier(input_link)
+                safe_call(input_link, "ConnectTo")
+                if modifier:
+                    safe_call(modifier, "Delete")
             safe_call(input_link, "SetExpression", expression)
             probe_value = input_link[current_time_for(comp) or 0]
             if probe_value is None:
@@ -374,7 +408,7 @@ def fusion_set_expression(node_name: str, input_name: str, expression: str) -> d
         operation,
         comp,
         previous,
-        {"node_name": node_name, "input_id": input_id, "expression": expression},
+        {"node_name": node_name, "input_id": input_id, "expression": expression, "replace": replace},
         confirmed,
         f"Set expression on {node_name}.{input_id}.",
     )
@@ -475,6 +509,14 @@ def _confirmation_required(operation: str, message: str) -> dict[str, Any]:
         likely_cause="The request would remove animation or expression data.",
         suggested_fix="Retry with confirm=true.",
     )
+
+
+def _set_comp_time(comp: Any, frame: Any) -> None:
+    try:
+        setattr(comp, "CurrentTime", frame)
+    except Exception:  # noqa: BLE001 - Fusion bridge may reject direct assignment
+        pass
+    safe_call(comp, "SetAttrs", {"COMPN_CurrentTime": frame})
 
 
 def _stateful_success(

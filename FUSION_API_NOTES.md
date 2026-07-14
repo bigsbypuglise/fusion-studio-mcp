@@ -103,7 +103,9 @@ Live connection-test graph:
   - `keyframed`: connected to `BezierSpline` or `Path`.
   - `expression`: `GetExpression()` returns a non-empty expression string.
   - `modifier`: connected to another modifier/output type.
-- The tool layer does not silently replace keyframes, expressions, or modifiers. Existing occupied states must be removed first.
+- The tool layer does not silently replace keyframes, expressions, or modifiers. Existing occupied states require `replace=true` when native replacement is supported; arbitrary modifier states remain rejected.
+- `replace=true` is supported for keyframe and expression setters when replacing native keyframed/expression states is intentional. Unsupported modifier states remain rejected.
+- When `AddModifier` is called on a static input, Fusion can seed the native animation modifier at the comp's current frame. The tool layer temporarily sets current time to the requested keyframe frame during modifier creation to avoid stray seed keys.
 
 Live animation-test findings:
 
@@ -112,6 +114,20 @@ Live animation-test findings:
 - Transform `Angle` accepted expression `time/10`, then returned to static state after confirmed removal.
 - `Saver` creation with `settings={"Clip": "/tmp/fusionmcp_live_*.exr"}` succeeded without placeholder warnings.
 - Grouped RGB dict settings were rejected for Background scalar channel inputs, while scalar channel settings succeeded.
+
+## Confirmed Fusion 21 Composition/Batch Behavior: 2026-07-14
+
+- Composition range updates are live-confirmed with `composition.SetAttrs({"COMPN_GlobalStart": start, "COMPN_GlobalEnd": end, "COMPN_RenderStart": start, "COMPN_RenderEnd": end})`.
+- Current frame updates are live-confirmed by assigning `composition.CurrentTime` and setting `COMPN_CurrentTime`.
+- Composition saves are live-confirmed with `composition.Save("/tmp/fusionmcp_batch_*.comp")`; after save, `COMPS_FileName` reports the saved path.
+- `fusion_create_graph` live-created `Background -> Transform -> Blur -> Saver` in one request.
+- Graph node settings live-confirmed:
+  - Background color channels: scalar `TopLeftRed`, `TopLeftGreen`, `TopLeftBlue`, `TopLeftAlpha`.
+  - Blur size: exact input id `XBlurSize`; display name `Blend` is ambiguous on Blur and is rejected.
+  - Saver Clip: must be passed during `AddTool("Saver", {"Clip": path}, x, y)` and is reported as `applied_during_add_tool`.
+- Graph connections use the same input-side `target_input.ConnectTo(source_output)` path as single connection editing.
+- Transaction rollback was live-confirmed with an intentionally invalid `Background.Output -> Transform.Blend` connection. The tool returned `status: "rolled_back"` and deleted only nodes created by that failed graph request.
+- Batch keyframes are live-confirmed for Transform `Size` (`BezierSpline`) and `Center` (`Path`).
 
 ## Current Write API Limits
 
@@ -122,7 +138,8 @@ Live animation-test findings:
 - `Saver` creation uses `/tmp/fusionmcp_saver_placeholder.exr` only when no `settings.Clip` is supplied.
 - `MediaOut` remains Resolve-specific for this project.
 - Single-key deletion is supported for scalar BezierSpline animation; Point Path single-key deletion remains unsupported.
-- There is no explicit replacement option yet for overwriting existing keyframes/expressions; callers must delete/clear/remove first.
+- Keyframe/expression setters support `replace=true`, but arbitrary modifier replacement remains unsupported.
+- Graph rollback is best-effort. It disconnects links and deletes nodes created by the failed request; it does not restore pre-existing comp settings changed earlier in the same graph request.
 - Ambiguous display names are rejected; callers should prefer exact input IDs from `fusion_get_node`.
 
 ## Discovery: 2026-07-13

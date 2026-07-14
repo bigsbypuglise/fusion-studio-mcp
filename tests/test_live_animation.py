@@ -55,10 +55,10 @@ def test_live_animation_expressions_and_configurable_creation() -> None:
     assert any(not item["success"] for item in partial_settings["partial_changes"])
 
     assert fusion_set_keyframe(tx, "Size", 0, 1.0)["success"] is True
-    assert fusion_set_keyframe(tx, "Size", 10, 2.0)["success"] is True
-    assert fusion_set_keyframe(tx, "Size", 20, 3.0)["success"] is True
+    assert fusion_set_keyframe(tx, "Size", 10, 2.0, replace=True)["success"] is True
+    assert fusion_set_keyframe(tx, "Size", 20, 3.0, replace=True)["success"] is True
     assert fusion_set_keyframe(tx, "Center", 0, {"x": 0.25, "y": 0.25})["success"] is True
-    assert fusion_set_keyframe(tx, "Center", 20, {"x": 0.75, "y": 0.75})["success"] is True
+    assert fusion_set_keyframe(tx, "Center", 20, {"x": 0.75, "y": 0.75}, replace=True)["success"] is True
 
     size_keys = fusion_get_keyframes(tx, "Size")
     center_keys = fusion_get_keyframes(tx, "Center")
@@ -69,7 +69,7 @@ def test_live_animation_expressions_and_configurable_creation() -> None:
 
     duplicate = fusion_set_keyframe(tx, "Size", 10, 9.0)
     assert duplicate["success"] is False
-    assert duplicate["error_code"] == "KEYFRAME_EXISTS"
+    assert duplicate["error_code"] == "ANIMATION_STATE_OCCUPIED"
 
     delete_without_confirm = fusion_delete_keyframe(tx, "Size", 10)
     assert delete_without_confirm["success"] is False

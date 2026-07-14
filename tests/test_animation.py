@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fusion_mcp.tools import animation
+from fusion_mcp.tools import animation, batch
 
 
 class FakeOutput:
@@ -160,6 +160,7 @@ class FakeComp:
 
 def set_active_comp(monkeypatch, comp: FakeComp) -> FakeComp:
     monkeypatch.setattr(animation, "_active_comp", lambda operation: (comp, None))
+    monkeypatch.setattr(batch, "_active_comp", lambda operation: (comp, None))
     return comp
 
 
@@ -167,7 +168,7 @@ def test_set_and_get_scalar_keyframes(monkeypatch) -> None:
     set_active_comp(monkeypatch, FakeComp())
 
     first = animation.fusion_set_keyframe("Transform1", "Size", 0, 1.0)
-    second = animation.fusion_set_keyframe("Transform1", "Size", 10, 2.0)
+    second = animation.fusion_set_keyframe("Transform1", "Size", 10, 2.0, replace=True)
     keys = animation.fusion_get_keyframes("Transform1", "Size")
 
     assert first["success"] is True
@@ -198,7 +199,7 @@ def test_delete_keyframe_requires_confirmation(monkeypatch) -> None:
 def test_delete_keyframe_success(monkeypatch) -> None:
     set_active_comp(monkeypatch, FakeComp())
     animation.fusion_set_keyframe("Transform1", "Size", 0, 1.0)
-    animation.fusion_set_keyframe("Transform1", "Size", 10, 2.0)
+    animation.fusion_set_keyframe("Transform1", "Size", 10, 2.0, replace=True)
 
     response = animation.fusion_delete_keyframe("Transform1", "Size", 10, confirm=True)
 
@@ -209,6 +210,7 @@ def test_delete_keyframe_success(monkeypatch) -> None:
 def test_clear_keyframes_success(monkeypatch) -> None:
     set_active_comp(monkeypatch, FakeComp())
     animation.fusion_set_keyframe("Transform1", "Size", 0, 1.0)
+    animation.fusion_set_keyframe("Transform1", "Size", 10, 2.0, replace=True)
 
     response = animation.fusion_clear_keyframes("Transform1", "Size", confirm=True)
 
@@ -245,6 +247,53 @@ def test_occupied_animation_state_rejected(monkeypatch) -> None:
 
     assert response["success"] is False
     assert response["error_code"] == "ANIMATION_STATE_OCCUPIED"
+
+
+def test_set_keyframe_replace_existing_animation(monkeypatch) -> None:
+    set_active_comp(monkeypatch, FakeComp())
+    animation.fusion_set_keyframe("Transform1", "Size", 0, 1.0)
+
+    rejected = animation.fusion_set_keyframe("Transform1", "Size", 10, 2.0)
+    replaced = animation.fusion_set_keyframe("Transform1", "Size", 10, 2.0, replace=True)
+
+    assert rejected["success"] is False
+    assert rejected["error_code"] == "ANIMATION_STATE_OCCUPIED"
+    assert replaced["success"] is True
+    assert replaced["requested_state"]["replace"] is True
+    assert [item["frame"] for item in replaced["confirmed_state"]["keyframes"]] == [0.0, 10.0]
+
+
+def test_set_expression_replace_keyframes(monkeypatch) -> None:
+    set_active_comp(monkeypatch, FakeComp())
+    animation.fusion_set_keyframe("Transform1", "Size", 0, 1.0)
+
+    rejected = animation.fusion_set_expression("Transform1", "Size", "time/100")
+    replaced = animation.fusion_set_expression("Transform1", "Size", "time/100", replace=True)
+
+    assert rejected["success"] is False
+    assert rejected["error_code"] == "ANIMATION_STATE_OCCUPIED"
+    assert replaced["success"] is True
+    assert replaced["confirmed_state"]["state_type"] == "expression"
+
+
+def test_batch_set_keyframes(monkeypatch) -> None:
+    set_active_comp(monkeypatch, FakeComp())
+
+    response = batch.fusion_batch_set_keyframes(
+        [
+            {"node_name": "Transform1", "input_name": "Size", "frame": 0, "value": 1.0},
+            {
+                "node_name": "Transform1",
+                "input_name": "Center",
+                "frame": 5,
+                "value": {"x": 0.2, "y": 0.8},
+            },
+        ]
+    )
+
+    assert response["success"] is True
+    assert response["status"] == "success"
+    assert len(response["item_results"]) == 2
 
 
 def test_invalid_frame_and_non_animatable_input(monkeypatch) -> None:

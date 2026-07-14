@@ -25,6 +25,12 @@
 - Added native expression tools for setting, reading, and confirmed removal.
 - Added mock and opt-in live tests for Transform Size/Center animation, expression behavior, Saver Clip settings, bad expressions, occupied animation states, and unsupported values.
 - Documented Fusion's BezierSpline and Path keyframe behavior, including the unsafe Python item-deletion path that is intentionally avoided.
+- Added composition tools for reading settings/path, setting frame range/current frame, and saving the active comp.
+- Added transactional graph creation plus batch input, keyframe, and confirmed node-deletion tools.
+- Added rollback reporting for failed graph creation; failed graph requests delete only nodes created by that request.
+- Added `replace=False`/`replace=True` semantics to keyframe and expression setters.
+- Live-confirmed batch graph creation for `Background -> Transform -> Blur -> Saver`, disposable `.comp` saving, and rollback after an intentionally invalid connection.
+- Avoided Fusion's current-frame animation seed by creating new native animation modifiers at the requested keyframe frame.
 
 ## 0.1.0 - 2026-07-13
 

@@ -21,6 +21,8 @@ Current unit coverage includes:
 - Controlled node creation, registry validation, image connect/disconnect, connection inspection, replace behavior, cycle rejection, deletion confirmation, and confirmed deletion.
 - Strict per-input `FuID` validation when Fusion exposes allowed values in input attrs.
 - Configurable node creation settings, partial setting failure reports, scalar/point keyframes, expression set/get/remove, confirmation guards, bad expressions, occupied animation states, and non-animatable inputs.
+- Composition settings/current-frame/save tools.
+- Transactional graph creation, rollback on invalid connections, batch input writes, batch keyframes, and confirmed batch deletion.
 
 ## Manual Integration Test
 
@@ -133,9 +135,27 @@ Confirmed live animation behavior:
 - Live test animated Center at frames `0` and `20` and read both point values back.
 - `fusion_set_expression("Angle", "time/10")` succeeds; `fusion_remove_expression(..., confirm=true)` restores static state.
 - Bad expression strings that evaluate to `None` at the current frame return `SET_EXPRESSION_FAILED`.
-- Duplicate keyframes return `KEYFRAME_EXISTS`.
+- Existing keyframed/expression states return `ANIMATION_STATE_OCCUPIED` unless the setter is called with `replace=true`.
 - Setting expressions on occupied keyframed inputs returns `ANIMATION_STATE_OCCUPIED`.
 - Invalid frames, missing nodes, and image inputs return structured errors.
+
+## Live Batch / Composition Test
+
+Run:
+
+```bash
+cd /Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP
+RUN_FUSION_LIVE_TESTS=1 PYTHONPATH="/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:src" .venv/bin/python -m pytest tests/test_live_batch_composition.py -q
+```
+
+Confirmed live batch behavior:
+
+- `fusion_create_graph` builds `Background -> Transform -> Blur -> Saver` in one request.
+- The graph request sets comp range, node positions, Background scalar color channels, Blur `XBlurSize`, and Saver `Clip`.
+- `fusion_batch_set_keyframes` keys Transform `Size` and `Center` in one undo group.
+- `fusion_get_connections` confirms the three image-flow links.
+- `fusion_save_comp` saves a disposable `/tmp/fusionmcp_batch_*.comp` file and `fusion_get_comp_path` reports the saved path.
+- An intentionally invalid connection rolls back nodes created by that failed graph request and leaves no matching rollback nodes behind.
 
 ## Production Safety
 

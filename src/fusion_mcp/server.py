@@ -12,6 +12,20 @@ from .tools.animation import (
     fusion_set_expression,
     fusion_set_keyframe,
 )
+from .tools.batch import (
+    fusion_batch_delete_nodes,
+    fusion_batch_set_inputs,
+    fusion_batch_set_keyframes,
+    fusion_create_graph,
+)
+from .tools.composition import (
+    fusion_get_comp_path,
+    fusion_get_comp_settings,
+    fusion_get_current_frame,
+    fusion_save_comp,
+    fusion_set_comp_range,
+    fusion_set_current_frame,
+)
 from .tools.connections import (
     fusion_connect_nodes,
     fusion_create_node,
@@ -155,10 +169,16 @@ def build_server():
         return fusion_delete_node(node_name, confirm=confirm)
 
     @server.tool()
-    def fusion_set_keyframe_tool(node_name: str, input_name: str, frame: float, value) -> dict:
+    def fusion_set_keyframe_tool(
+        node_name: str,
+        input_name: str,
+        frame: float,
+        value,
+        replace: bool = False,
+    ) -> dict:
         """Set one keyframe on a scalar or point input."""
 
-        return fusion_set_keyframe(node_name, input_name, frame, value)
+        return fusion_set_keyframe(node_name, input_name, frame, value, replace=replace)
 
     @server.tool()
     def fusion_get_keyframes_tool(node_name: str, input_name: str) -> dict:
@@ -181,10 +201,15 @@ def build_server():
         return fusion_clear_keyframes(node_name, input_name, confirm=confirm)
 
     @server.tool()
-    def fusion_set_expression_tool(node_name: str, input_name: str, expression: str) -> dict:
+    def fusion_set_expression_tool(
+        node_name: str,
+        input_name: str,
+        expression: str,
+        replace: bool = False,
+    ) -> dict:
         """Set a native Fusion expression on one static scalar or point input."""
 
-        return fusion_set_expression(node_name, input_name, expression)
+        return fusion_set_expression(node_name, input_name, expression, replace=replace)
 
     @server.tool()
     def fusion_get_expression_tool(node_name: str, input_name: str) -> dict:
@@ -199,6 +224,70 @@ def build_server():
         """Remove one expression when confirmed."""
 
         return fusion_remove_expression(node_name, input_name, confirm=confirm)
+
+    @server.tool()
+    def fusion_get_comp_settings_tool() -> dict:
+        """Return timeline, render, frame, path, and format composition settings."""
+
+        return fusion_get_comp_settings()
+
+    @server.tool()
+    def fusion_set_comp_range_tool(start_frame: float, end_frame: float) -> dict:
+        """Set global and render frame range with undo protection."""
+
+        return fusion_set_comp_range(start_frame, end_frame)
+
+    @server.tool()
+    def fusion_set_current_frame_tool(frame: float) -> dict:
+        """Set the active composition current frame with undo protection."""
+
+        return fusion_set_current_frame(frame)
+
+    @server.tool()
+    def fusion_get_current_frame_tool() -> dict:
+        """Return the active composition current frame."""
+
+        return fusion_get_current_frame()
+
+    @server.tool()
+    def fusion_save_comp_tool(path: str | None = None) -> dict:
+        """Save the active composition to its current path or a supplied .comp path."""
+
+        return fusion_save_comp(path)
+
+    @server.tool()
+    def fusion_get_comp_path_tool() -> dict:
+        """Return the active composition path, if saved."""
+
+        return fusion_get_comp_path()
+
+    @server.tool()
+    def fusion_create_graph_tool(
+        nodes: list[dict],
+        connections: list[dict],
+        comp_settings: dict | None = None,
+    ) -> dict:
+        """Create a structured node graph transactionally."""
+
+        return fusion_create_graph(nodes, connections, comp_settings=comp_settings)
+
+    @server.tool()
+    def fusion_batch_set_inputs_tool(changes: list[dict]) -> dict:
+        """Set multiple node inputs in one undo group."""
+
+        return fusion_batch_set_inputs(changes)
+
+    @server.tool()
+    def fusion_batch_set_keyframes_tool(keyframes: list[dict]) -> dict:
+        """Set multiple keyframes in one undo group."""
+
+        return fusion_batch_set_keyframes(keyframes)
+
+    @server.tool()
+    def fusion_batch_delete_nodes_tool(node_names: list[str], confirm: bool = False) -> dict:
+        """Delete explicitly listed nodes in one undo group when confirmed."""
+
+        return fusion_batch_delete_nodes(node_names, confirm=confirm)
 
     return server
 

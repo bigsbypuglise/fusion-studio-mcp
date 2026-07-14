@@ -15,6 +15,7 @@ This project starts conservatively: prove the Fusion connection first, then expo
 - Guarded editing MCP tools implemented for selection, input reads/writes, renaming, and FlowView positioning
 - Controlled node creation, image connection editing, input disconnect, connection inspection, and confirmed single-node deletion implemented
 - Configurable node creation plus native keyframe and expression tools implemented
+- Composition controls plus transactional graph and batch tools implemented
 - Live editing validation passed against disposable `Composition1`
 
 ## Requirements
@@ -123,13 +124,39 @@ fusion_connect_nodes_tool(
 fusion_get_connections_tool(node_name="Blur_Main")
 fusion_disconnect_input_tool(node_name="Blur_Main", input_name="Input")
 fusion_delete_node_tool(node_name="Blur_Main", confirm=true)
-fusion_set_keyframe_tool(node_name="Transform_Main", input_name="Size", frame=0, value=1.0)
+fusion_set_keyframe_tool(node_name="Transform_Main", input_name="Size", frame=0, value=1.0, replace=false)
 fusion_get_keyframes_tool(node_name="Transform_Main", input_name="Size")
 fusion_delete_keyframe_tool(node_name="Transform_Main", input_name="Size", frame=10, confirm=true)
 fusion_clear_keyframes_tool(node_name="Transform_Main", input_name="Center", confirm=true)
-fusion_set_expression_tool(node_name="Transform_Main", input_name="Angle", expression="time/10")
+fusion_set_expression_tool(node_name="Transform_Main", input_name="Angle", expression="time/10", replace=false)
 fusion_get_expression_tool(node_name="Transform_Main", input_name="Angle")
 fusion_remove_expression_tool(node_name="Transform_Main", input_name="Angle", confirm=true)
+fusion_get_comp_settings_tool()
+fusion_set_comp_range_tool(start_frame=1, end_frame=48)
+fusion_set_current_frame_tool(frame=24)
+fusion_get_current_frame_tool()
+fusion_save_comp_tool(path="/tmp/example.comp")
+fusion_get_comp_path_tool()
+fusion_create_graph_tool(
+  nodes=[
+    {"id": "bg", "tool_id": "Background", "name": "BG", "x": -4, "y": 0,
+     "settings": {"TopLeftRed": 0.2, "TopLeftGreen": 0.4, "TopLeftBlue": 0.8}},
+    {"id": "tx", "tool_id": "Transform", "name": "TX", "x": -2, "y": 0},
+    {"id": "blur", "tool_id": "Blur", "name": "Blur", "x": 0, "y": 0,
+     "settings": {"XBlurSize": 3.0}},
+    {"id": "saver", "tool_id": "Saver", "name": "Saver", "x": 2, "y": 0,
+     "settings": {"Clip": "/tmp/example.exr"}}
+  ],
+  connections=[
+    {"source": "bg", "target": "tx", "source_output": "Output", "target_input": "Input"},
+    {"source": "tx", "target": "blur", "source_output": "Output", "target_input": "Input"},
+    {"source": "blur", "target": "saver", "source_output": "Output", "target_input": "Input"}
+  ],
+  comp_settings={"start_frame": 1, "end_frame": 48}
+)
+fusion_batch_set_inputs_tool(changes=[{"node_name": "BG", "input_name": "TopLeftRed", "value": 0.5}])
+fusion_batch_set_keyframes_tool(keyframes=[{"node_name": "TX", "input_name": "Size", "frame": 1, "value": 1.0}])
+fusion_batch_delete_nodes_tool(node_names=["Blur"], confirm=true)
 ```
 
 Example compact summary response from live empty `Composition1`:
@@ -166,13 +193,23 @@ Implemented editing tools:
 - `fusion_disconnect_input_tool(node_name, input_name)`
 - `fusion_get_connections_tool(node_name=None)`
 - `fusion_delete_node_tool(node_name, confirm=False)`
-- `fusion_set_keyframe_tool(node_name, input_name, frame, value)`
+- `fusion_set_keyframe_tool(node_name, input_name, frame, value, replace=False)`
 - `fusion_get_keyframes_tool(node_name, input_name)`
 - `fusion_delete_keyframe_tool(node_name, input_name, frame, confirm=False)`
 - `fusion_clear_keyframes_tool(node_name, input_name, confirm=False)`
-- `fusion_set_expression_tool(node_name, input_name, expression)`
+- `fusion_set_expression_tool(node_name, input_name, expression, replace=False)`
 - `fusion_get_expression_tool(node_name, input_name)`
 - `fusion_remove_expression_tool(node_name, input_name, confirm=False)`
+- `fusion_get_comp_settings_tool()`
+- `fusion_set_comp_range_tool(start_frame, end_frame)`
+- `fusion_set_current_frame_tool(frame)`
+- `fusion_get_current_frame_tool()`
+- `fusion_save_comp_tool(path=None)`
+- `fusion_get_comp_path_tool()`
+- `fusion_create_graph_tool(nodes, connections, comp_settings=None)`
+- `fusion_batch_set_inputs_tool(changes)`
+- `fusion_batch_set_keyframes_tool(keyframes)`
+- `fusion_batch_delete_nodes_tool(node_names, confirm=False)`
 
 `fusion_set_node_input_tool` supports common Fusion value types:
 
@@ -274,6 +311,27 @@ Example delete guard:
   "error_message": "Deletion requires confirm=true."
 }
 ```
+
+## Composition And Batch Tools
+
+Composition controls expose frame range, current frame, save path, and explicit `.comp` saves. Live
+validation confirmed `fusion_set_comp_range_tool(1, 48)`, `fusion_set_current_frame_tool(24)`, and
+`fusion_save_comp_tool("/tmp/fusionmcp_batch_*.comp")` in standalone Fusion Studio 21.0.2.
+
+`fusion_create_graph_tool` accepts:
+
+- `nodes`: objects with `id`, `tool_id` or `tool_type`, optional `name`, optional `x`/`y`, and optional `settings`
+- `connections`: objects with graph node ids in `source`/`target`, plus `source_output` and `target_input`
+- `comp_settings`: currently supports `start_frame`/`end_frame` or `global_start`/`global_end`
+
+Graph creation validates duplicate names, missing graph refs, invalid tool ids, obvious cycles, and
+unsupported values before or during the transaction. It creates nodes first, applies settings, then
+connects Image sockets. If a later step fails, it attempts to disconnect links created by that request
+and delete only nodes created by that request, returning `status: "rolled_back"` with per-item
+rollback results.
+
+Batch input/keyframe/delete tools use one Fusion undo group per batch. Batch deletion requires
+`confirm=true` and only deletes explicitly listed nodes.
 
 ## Animation And Expressions
 
