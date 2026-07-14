@@ -1,5 +1,18 @@
 # Fusion API Notes
 
+## Current Setup: 2026-07-13
+
+- Standalone Fusion: `/Applications/Blackmagic Fusion 21/Fusion.app`
+- Fusion version: 21.0.2.
+- Fusion scripting library found at:
+  `/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries/fusionscript.so`
+- Fusion script interpreter found at:
+  `/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries/fuscript`
+- Current local manual PDF saved at:
+  `assets/Fusion 20.3 Manual.pdf`
+- Live connection verified against active composition `Composition1` using:
+  `PYTHONPATH=/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:src`
+
 ## Discovery: 2026-07-13
 
 - OS: macOS 26.5.2, build 25F84.
@@ -59,4 +72,3 @@ The extracted manual documents:
 During initial discovery, Fusion was not visible via process search. A later script probe connected to Fusion through `fusionscript.scriptapp("Fusion")`, but `fusion.GetCurrentComp()` returned `None`.
 
 The next verification step is to open or create a disposable composition in standalone Fusion Studio and run `scripts/test_fusion_connection.py`.
-

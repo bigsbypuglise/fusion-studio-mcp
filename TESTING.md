@@ -14,7 +14,7 @@ Use a disposable Fusion composition.
 
 ```bash
 cd /Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP
-PYTHONPATH="/Applications/Blackmagic Fusion 20/Fusion.app/Contents/Libraries:src" python3 scripts/test_fusion_connection.py
+PYTHONPATH="/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:src" python3 scripts/test_fusion_connection.py
 ```
 
 Expected failure if Fusion is closed:
@@ -38,4 +38,3 @@ Expected success when Fusion is open with a composition:
 ## Production Safety
 
 Do not run future write-operation tests on an important comp. Use a new disposable composition and save test outputs under `examples/` or `deliverables/test-renders/`.
-

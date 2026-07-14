@@ -12,6 +12,7 @@ from typing import Any
 from .errors import failure
 
 DEFAULT_FUSION_LIBRARY_PATHS = [
+    Path("/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries"),
     Path("/Applications/Blackmagic Fusion 20/Fusion.app/Contents/Libraries"),
     Path("/Applications/Blackmagic Fusion/Fusion.app/Contents/Libraries"),
 ]
