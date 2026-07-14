@@ -129,6 +129,17 @@ Live animation-test findings:
 - Transaction rollback was live-confirmed with an intentionally invalid `Background.Output -> Transform.Blend` connection. The tool returned `status: "rolled_back"` and deleted only nodes created by that failed graph request.
 - Batch keyframes are live-confirmed for Transform `Size` (`BezierSpline`) and `Center` (`Path`).
 
+## Render/Diagnostics Findings: 2026-07-14
+
+- Saver `Clip` is a `Clip` input named `Filename`. It can read back as a string after `tool.SetInput("Clip", path)`.
+- `composition.Render({"Start": 1, "End": 1, "HiQ": true, "MotionBlur": true, "Proxy": false, "Force": true})` returns `True`.
+- Fusion exposes render status attrs including `COMPB_Rendering`, `COMPN_LastFrameRendered`, `COMPN_LastFrameTime`, `COMPN_AverageFrameTime`, and `COMPN_TimeRemaining`.
+- Raw `comp.Render(...)` immediately after `fusion_set_saver_settings` has live-written EXR files such as `/tmp/fusionmcp_variant_dict_caps0001.exr`.
+- The guarded `fusion_render` wrapper can currently hit `RENDER_OUTPUT_MISSING`: Fusion reports render completion, but no expected target Saver file appears after the wrapper's preflight reads. This remains a release blocker.
+- Render validation avoids `Output.GetValue()` and does not intentionally render.
+- Direct Saver input connection validation uses `Saver.Input.GetConnectedOutput()` to avoid broad graph inspection before render.
+- `fusion_export_graph_tool` exports `fusionmcp.graph.v1` with exact tool IDs, exact input IDs, FlowView positions, Image connections, safe scalar/string/FuID/Clip settings, and native keyframes where safely readable.
+
 ## Current Write API Limits
 
 - No render-triggering output reads are used.
@@ -140,6 +151,7 @@ Live animation-test findings:
 - Single-key deletion is supported for scalar BezierSpline animation; Point Path single-key deletion remains unsupported.
 - Keyframe/expression setters support `replace=true`, but arbitrary modifier replacement remains unsupported.
 - Graph rollback is best-effort. It disconnects links and deletes nodes created by the failed request; it does not restore pre-existing comp settings changed earlier in the same graph request.
+- `fusion_render` is not release-ready until the `RENDER_OUTPUT_MISSING` live blocker is resolved.
 - Ambiguous display names are rejected; callers should prefer exact input IDs from `fusion_get_node`.
 
 ## Discovery: 2026-07-13

@@ -295,6 +295,7 @@ def fusion_create_node(
                 safe_call(tool, "SetAttrs", {"TOOLS_Name": name})
             for input_name, setting_value in (settings or {}).items():
                 if tool_id == "Saver" and input_name == "Clip" and setting_value == defsettings["Clip"]:
+                    safe_call(tool, "SetInput", "Clip", setting_value)
                     setting_results.append(
                         {
                             "input": input_name,
@@ -314,6 +315,10 @@ def fusion_create_node(
             likely_cause="Fusion rejected or could not complete AddTool.",
             suggested_fix="Verify the tool can be added manually in standalone Fusion.",
         ) | {"previous_state": previous, "requested_state": requested}
+
+    if tool_id == "Saver" and saver_clip:
+        with composition_edit_scope(comp, "Finalize Saver Clip"):
+            safe_call(tool, "SetInput", "Clip", saver_clip)
 
     confirmed_name = _created_node_name(tool, name)
     setting_failures = [item for item in setting_results if not item.get("success")]

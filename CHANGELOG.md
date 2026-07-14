@@ -31,6 +31,10 @@
 - Added `replace=False`/`replace=True` semantics to keyframe and expression setters.
 - Live-confirmed batch graph creation for `Background -> Transform -> Blur -> Saver`, disposable `.comp` saving, and rollback after an intentionally invalid connection.
 - Avoided Fusion's current-frame animation seed by creating new native animation modifiers at the requested keyframe frame.
+- Added Saver settings, render validation, render status, render abort, diagnostics, tool catalog/schema, graph export, and graph-request dry-run validation tools.
+- Added render safety checks for confirmation, frame range, Saver path, supported extensions, missing output directories, overwrite risk, missing Saver nodes, and disconnected Saver image flow.
+- Added mocked tests for render controls, diagnostics, graph export, graph dry-run validation, and catalog/schema metadata.
+- Added live render-release coverage as an expected failure documenting the current blocker: Fusion reports render completion through the wrapper but can skip writing the target Saver output after preflight reads.
 
 ## 0.1.0 - 2026-07-13
 

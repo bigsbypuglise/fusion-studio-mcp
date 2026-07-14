@@ -26,6 +26,13 @@ from .tools.composition import (
     fusion_set_comp_range,
     fusion_set_current_frame,
 )
+from .tools.diagnostics import (
+    fusion_find_broken_connections,
+    fusion_find_missing_media,
+    fusion_get_tool_catalog,
+    fusion_get_tool_schema,
+    fusion_validate_comp,
+)
 from .tools.connections import (
     fusion_connect_nodes,
     fusion_create_node,
@@ -46,6 +53,18 @@ from .tools.inspection import (
     fusion_get_status,
     fusion_list_nodes,
     fusion_summarize_comp,
+)
+from .tools.graph_schema import (
+    fusion_export_graph,
+    fusion_validate_graph_request,
+)
+from .tools.render import (
+    fusion_abort_render,
+    fusion_get_render_status,
+    fusion_get_saver_settings,
+    fusion_render,
+    fusion_set_saver_settings,
+    fusion_validate_render,
 )
 
 
@@ -288,6 +307,93 @@ def build_server():
         """Delete explicitly listed nodes in one undo group when confirmed."""
 
         return fusion_batch_delete_nodes(node_names, confirm=confirm)
+
+    @server.tool()
+    def fusion_get_saver_settings_tool(node_name: str) -> dict:
+        """Return render-relevant settings from one Saver node."""
+
+        return fusion_get_saver_settings(node_name)
+
+    @server.tool()
+    def fusion_set_saver_settings_tool(node_name: str, settings: dict) -> dict:
+        """Set validated Saver inputs such as Clip with undo protection."""
+
+        return fusion_set_saver_settings(node_name, settings)
+
+    @server.tool()
+    def fusion_validate_render_tool(saver_node: str | None = None) -> dict:
+        """Validate render prerequisites without starting a render."""
+
+        return fusion_validate_render(saver_node)
+
+    @server.tool()
+    def fusion_render_tool(
+        start_frame: float | None = None,
+        end_frame: float | None = None,
+        saver_node: str | None = None,
+        confirm: bool = False,
+    ) -> dict:
+        """Run a synchronous render only when confirm is true."""
+
+        return fusion_render(start_frame, end_frame, saver_node, confirm=confirm)
+
+    @server.tool()
+    def fusion_get_render_status_tool() -> dict:
+        """Return Fusion render status attrs."""
+
+        return fusion_get_render_status()
+
+    @server.tool()
+    def fusion_abort_render_tool(confirm: bool = False) -> dict:
+        """Request render abort only when confirm is true."""
+
+        return fusion_abort_render(confirm=confirm)
+
+    @server.tool()
+    def fusion_validate_comp_tool() -> dict:
+        """Run read-only composition diagnostics."""
+
+        return fusion_validate_comp()
+
+    @server.tool()
+    def fusion_find_broken_connections_tool() -> dict:
+        """Find disconnected required image inputs."""
+
+        return fusion_find_broken_connections()
+
+    @server.tool()
+    def fusion_find_missing_media_tool() -> dict:
+        """Find missing Loader media and invalid Saver output paths."""
+
+        return fusion_find_missing_media()
+
+    @server.tool()
+    def fusion_get_tool_catalog_tool(search: str | None = None) -> dict:
+        """Return Fusion registry tool catalog metadata."""
+
+        return fusion_get_tool_catalog(search)
+
+    @server.tool()
+    def fusion_get_tool_schema_tool(tool_id: str) -> dict:
+        """Return registry and observed active-comp schema for one tool id."""
+
+        return fusion_get_tool_schema(tool_id)
+
+    @server.tool()
+    def fusion_export_graph_tool(node_names: list[str] | None = None) -> dict:
+        """Export a reusable graph schema from the active comp."""
+
+        return fusion_export_graph(node_names)
+
+    @server.tool()
+    def fusion_validate_graph_request_tool(
+        nodes: list[dict],
+        connections: list[dict],
+        comp_settings: dict | None = None,
+    ) -> dict:
+        """Validate a graph schema without modifying Fusion."""
+
+        return fusion_validate_graph_request(nodes, connections, comp_settings=comp_settings)
 
     return server
 

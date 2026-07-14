@@ -220,7 +220,7 @@ def _coerce_input_value(input_attrs: dict[str, Any], requested: Any) -> tuple[An
     data_type = input_attrs.get("INPS_DataType")
     if data_type == "Image":
         return None, "Image inputs are connections, not scalar values."
-    if data_type in {"Number", "Clip", None}:
+    if data_type in {"Number", None}:
         bool_value = _coerce_bool(requested)
         if bool_value is not None:
             return bool_value, None
@@ -228,6 +228,10 @@ def _coerce_input_value(input_attrs: dict[str, Any], requested: Any) -> tuple[An
         if number is not None:
             return number, None
         return None, f"{data_type or 'Unknown'} input requires a finite number or boolean."
+    if data_type == "Clip":
+        if isinstance(requested, str) and requested.strip():
+            return requested, None
+        return None, "Clip input requires a non-empty string path."
     if data_type == "Point":
         point = _numeric_pair(requested)
         if point is not None:

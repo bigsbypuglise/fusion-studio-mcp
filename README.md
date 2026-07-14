@@ -16,6 +16,7 @@ This project starts conservatively: prove the Fusion connection first, then expo
 - Controlled node creation, image connection editing, input disconnect, connection inspection, and confirmed single-node deletion implemented
 - Configurable node creation plus native keyframe and expression tools implemented
 - Composition controls plus transactional graph and batch tools implemented
+- Render validation, Saver settings, diagnostics, tool catalog/schema, and graph export tools implemented
 - Live editing validation passed against disposable `Composition1`
 
 ## Requirements
@@ -157,6 +158,19 @@ fusion_create_graph_tool(
 fusion_batch_set_inputs_tool(changes=[{"node_name": "BG", "input_name": "TopLeftRed", "value": 0.5}])
 fusion_batch_set_keyframes_tool(keyframes=[{"node_name": "TX", "input_name": "Size", "frame": 1, "value": 1.0}])
 fusion_batch_delete_nodes_tool(node_names=["Blur"], confirm=true)
+fusion_get_saver_settings_tool(node_name="Saver")
+fusion_set_saver_settings_tool(node_name="Saver", settings={"Clip": "/tmp/render.exr"})
+fusion_validate_render_tool(saver_node="Saver")
+fusion_render_tool(start_frame=1, end_frame=1, saver_node="Saver", confirm=true)
+fusion_get_render_status_tool()
+fusion_abort_render_tool(confirm=true)
+fusion_validate_comp_tool()
+fusion_find_broken_connections_tool()
+fusion_find_missing_media_tool()
+fusion_get_tool_catalog_tool(search="blur")
+fusion_get_tool_schema_tool(tool_id="Blur")
+fusion_export_graph_tool(node_names=["BG", "TX", "Saver"])
+fusion_validate_graph_request_tool(nodes=[...], connections=[...], comp_settings={...})
 ```
 
 Example compact summary response from live empty `Composition1`:
@@ -210,6 +224,19 @@ Implemented editing tools:
 - `fusion_batch_set_inputs_tool(changes)`
 - `fusion_batch_set_keyframes_tool(keyframes)`
 - `fusion_batch_delete_nodes_tool(node_names, confirm=False)`
+- `fusion_get_saver_settings_tool(node_name)`
+- `fusion_set_saver_settings_tool(node_name, settings)`
+- `fusion_validate_render_tool(saver_node=None)`
+- `fusion_render_tool(start_frame=None, end_frame=None, saver_node=None, confirm=False)`
+- `fusion_get_render_status_tool()`
+- `fusion_abort_render_tool(confirm=False)`
+- `fusion_validate_comp_tool()`
+- `fusion_find_broken_connections_tool()`
+- `fusion_find_missing_media_tool()`
+- `fusion_get_tool_catalog_tool(search=None)`
+- `fusion_get_tool_schema_tool(tool_id)`
+- `fusion_export_graph_tool(node_names=None)`
+- `fusion_validate_graph_request_tool(nodes, connections, comp_settings=None)`
 
 `fusion_set_node_input_tool` supports common Fusion value types:
 
@@ -332,6 +359,23 @@ rollback results.
 
 Batch input/keyframe/delete tools use one Fusion undo group per batch. Batch deletion requires
 `confirm=true` and only deletes explicitly listed nodes.
+
+## Render, Diagnostics, And Export
+
+Render execution requires `confirm=true`. `fusion_validate_render_tool` checks active comp state,
+Saver existence/type, absolute output path, supported file extension, missing output directory,
+overwrite risk, valid frame range, and connected Saver image input without intentionally rendering.
+
+`fusion_render_tool` starts Fusion rendering only after validation and waits for `COMPB_Rendering` to
+clear. If Fusion reports completion but no expected output file appears, the tool returns
+`RENDER_OUTPUT_MISSING`.
+
+Diagnostics include comp range checks, disconnected required image inputs, missing Loader paths,
+invalid Saver paths, expressions that evaluate to `None`, unresolved tool IDs, and duplicate names
+where detectable.
+
+`fusion_export_graph_tool` emits `fusionmcp.graph.v1` with exact tool IDs, input IDs, safe settings,
+FlowView positions, image-flow connections, and native keyframes where safely readable.
 
 ## Animation And Expressions
 

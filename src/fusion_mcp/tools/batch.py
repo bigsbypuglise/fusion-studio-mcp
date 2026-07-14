@@ -122,6 +122,7 @@ def fusion_create_graph(
                         (spec.get("tool_id") or spec.get("tool_type")) == "Saver"
                         and input_name == "Clip"
                     ):
+                        safe_call(tool, "SetInput", "Clip", value)
                         settings_results.append(
                             {
                                 "node_id": str(spec["id"]),
@@ -151,6 +152,12 @@ def fusion_create_graph(
                     error_response = _batch_failure(operation, "CREATE_GRAPH_CONNECTION_FAILED", item)
                     raise RuntimeError(item["error_message"])
                 created_connections.append((item["target_node"], item["target_input_link"]))
+
+            for spec in nodes:
+                if (spec.get("tool_id") or spec.get("tool_type")) == "Saver":
+                    clip = (spec.get("settings") or {}).get("Clip")
+                    if clip:
+                        safe_call(node_map[str(spec["id"])]["tool"], "SetInput", "Clip", clip)
     except Exception as exc:  # noqa: BLE001
         for target_name, input_link in reversed(created_connections):
             try:
@@ -197,6 +204,13 @@ def fusion_create_graph(
             }
         )
         return error_response
+
+    for spec in nodes:
+        if (spec.get("tool_id") or spec.get("tool_type")) == "Saver":
+            clip = (spec.get("settings") or {}).get("Clip")
+            if clip and str(spec["id"]) in node_map:
+                with composition_edit_scope(comp, "Finalize Saver Clip"):
+                    safe_call(node_map[str(spec["id"])]["tool"], "SetInput", "Clip", clip)
 
     confirmed = {
         "composition": composition_summary(comp),

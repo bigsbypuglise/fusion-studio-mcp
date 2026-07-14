@@ -23,6 +23,7 @@ Current unit coverage includes:
 - Configurable node creation settings, partial setting failure reports, scalar/point keyframes, expression set/get/remove, confirmation guards, bad expressions, occupied animation states, and non-animatable inputs.
 - Composition settings/current-frame/save tools.
 - Transactional graph creation, rollback on invalid connections, batch input writes, batch keyframes, and confirmed batch deletion.
+- Saver settings, render validation/status/abort guards, render output checks, diagnostics, graph export, and graph-request dry-run validation.
 
 ## Manual Integration Test
 
@@ -156,6 +157,20 @@ Confirmed live batch behavior:
 - `fusion_get_connections` confirms the three image-flow links.
 - `fusion_save_comp` saves a disposable `/tmp/fusionmcp_batch_*.comp` file and `fusion_get_comp_path` reports the saved path.
 - An intentionally invalid connection rolls back nodes created by that failed graph request and leaves no matching rollback nodes behind.
+
+## Live Render / Release Test
+
+Run:
+
+```bash
+cd /Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP
+RUN_FUSION_LIVE_TESTS=1 PYTHONPATH="/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:src" .venv/bin/python -m pytest tests/test_live_render_release.py -q
+```
+
+Current live status:
+
+- Graph building, Saver Clip refresh, render validation, missing-folder validation, overwrite protection, invalid-range protection, disconnected-Saver validation, abort confirmation, graph export, graph request dry-run validation, and graph rebuild coverage are present.
+- The live render assertion is currently marked `xfail`: Fusion reports render completion through the wrapper but can skip writing the target Saver output after preflight reads. Raw `comp.Render(...)` after `fusion_set_saver_settings` can write `/tmp/*.exr`, so this is a release blocker in the wrapper path rather than proof that Fusion cannot render.
 
 ## Production Safety
 
