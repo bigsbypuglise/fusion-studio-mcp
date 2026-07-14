@@ -5,6 +5,7 @@ __pycache__/
 .ruff_cache/
 .venv/
 venv/
+*.egg-info/
 logs/*.log
 .env
 docs/Fusion_8_Script_Manual.txt

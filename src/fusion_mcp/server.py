@@ -3,7 +3,13 @@
 from __future__ import annotations
 
 from .logging_config import configure_logging
-from .tools.inspection import fusion_get_status, fusion_list_nodes
+from .tools.inspection import (
+    fusion_get_node,
+    fusion_get_selected_nodes,
+    fusion_get_status,
+    fusion_list_nodes,
+    fusion_summarize_comp,
+)
 
 
 def build_server():
@@ -29,6 +35,24 @@ def build_server():
 
         return fusion_list_nodes()
 
+    @server.tool()
+    def fusion_get_node_tool(node_name: str) -> dict:
+        """Return full read-only details for one node by name or internal id."""
+
+        return fusion_get_node(node_name)
+
+    @server.tool()
+    def fusion_get_selected_nodes_tool() -> dict:
+        """Return read-only details for currently selected nodes."""
+
+        return fusion_get_selected_nodes()
+
+    @server.tool()
+    def fusion_summarize_comp_tool() -> dict:
+        """Return a compact active-comp summary for AI agents."""
+
+        return fusion_summarize_comp()
+
     return server
 
 
@@ -39,4 +63,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

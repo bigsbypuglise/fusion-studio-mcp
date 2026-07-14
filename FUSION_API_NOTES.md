@@ -12,6 +12,20 @@
   `assets/Fusion 20.3 Manual.pdf`
 - Live connection verified against active composition `Composition1` using:
   `PYTHONPATH=/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:src`
+- `Composition1` is currently an unsaved empty comp. Live read tests confirm connection and comp metadata, but do not yet confirm real-node input/output edge cases.
+
+## Confirmed Fusion 21 Read Behavior: 2026-07-14
+
+- `fusionscript.scriptapp("Fusion")` connects to running standalone Fusion Studio 21.0.2 from Python 3.14.3 when Fusion's library path is on `PYTHONPATH`.
+- `fusion.GetCurrentComp()` returns the active `Composition1` object when the comp is open.
+- `composition.GetAttrs()` returns comp attrs including `COMPS_Name`, `COMPS_FileName`, `COMPN_CurrentTime`, `COMPN_GlobalStart`, `COMPN_GlobalEnd`, `COMPN_RenderStart`, and `COMPN_RenderEnd`.
+- Empty `Composition1` returns an empty dict from `composition.GetToolList(false)` and `composition.GetToolList(true)`.
+- Flow positions should be read from `composition.CurrentFrame.FlowView.GetPosTable(tool)` when a node is present. This is documented in the Fusion manual but still needs live confirmation with a real node in Fusion 21.
+- Tool inputs should be listed with `tool.GetInputList()` and outputs with `tool.GetOutputList()`. This is documented and covered by mocks, but live Fusion 21 node IO still needs confirmation with a disposable node.
+- Input connections should be read with `input.GetConnectedOutput()`.
+- Output fan-out should be read with `output.GetConnectedInputs()`.
+- Non-image input values are read with `tool.GetInput(input_id, current_time)` and fall back to `tool.GetInput(input_id)` if needed.
+- Output values are not read during inspection. `PlainOutput.GetValue()` can trigger rendering upstream and is intentionally avoided in read-only graph inspection.
 
 ## Discovery: 2026-07-13
 
@@ -66,9 +80,14 @@ The extracted manual documents:
 - `Composition.GetToolList([selected][, regid])`
 - `Composition.AddTool(id[, defsettings][, xpos][, ypos])`
 - `Composition.Save(filename)`
+- `FlowView.GetPosTable(tool)` for Python flow positions.
+- `Operator.GetInputList([type])`
+- `Operator.GetOutputList([type])`
+- `PlainInput.GetConnectedOutput()`
+- `PlainOutput.GetConnectedInputs()`
 
 ## Live Connection Status
 
-During initial discovery, Fusion was not visible via process search. A later script probe connected to Fusion through `fusionscript.scriptapp("Fusion")`, but `fusion.GetCurrentComp()` returned `None`.
+Live connection now succeeds against Fusion Studio 21.0.2 and active comp `Composition1`.
 
-The next verification step is to open or create a disposable composition in standalone Fusion Studio and run `scripts/test_fusion_connection.py`.
+The next verification step is to create a disposable node in Fusion manually, then run `scripts/inspect_read_only.py` to confirm live Fusion 21 input/output/position behavior before implementing write operations.

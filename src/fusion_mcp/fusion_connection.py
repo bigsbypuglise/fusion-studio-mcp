@@ -7,6 +7,7 @@ import os
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from collections.abc import Iterable
 from typing import Any
 
 from .errors import failure
@@ -82,6 +83,13 @@ def safe_call(obj: Any, method_name: str, *args: Any) -> Any:
     return method(*args)
 
 
+def safe_getattr(obj: Any, attr_name: str) -> Any:
+    try:
+        return getattr(obj, attr_name, None)
+    except Exception:  # noqa: BLE001 - Fusion bridge objects can raise from attribute access
+        return None
+
+
 def plain_value(value: Any) -> Any:
     if isinstance(value, (str, int, float, bool)) or value is None:
         return value
@@ -94,11 +102,18 @@ def plain_value(value: Any) -> Any:
     return repr(value)
 
 
-def attrs_for(obj: Any) -> dict[str, Any]:
+def attrs_for(obj: Any, attr_name: str | None = None) -> dict[str, Any]:
+    if attr_name:
+        value = safe_call(obj, "GetAttrs", attr_name)
+        return {attr_name: plain_value(value)} if value is not None else {}
     attrs = safe_call(obj, "GetAttrs")
     if isinstance(attrs, dict):
         return {str(k): plain_value(v) for k, v in attrs.items()}
     return {}
+
+
+def compact_attrs(attrs: dict[str, Any], prefixes: tuple[str, ...]) -> dict[str, Any]:
+    return {key: value for key, value in attrs.items() if key.startswith(prefixes)}
 
 
 def composition_summary(comp: Any) -> dict[str, Any]:
@@ -118,7 +133,184 @@ def composition_summary(comp: Any) -> dict[str, Any]:
     }
 
 
-def list_nodes(comp: Any, *, selected_only: bool = False, tool_type: str | None = None) -> list[dict[str, Any]]:
+def current_time_for(comp: Any) -> Any:
+    attrs = attrs_for(comp)
+    return attrs.get("COMPN_CurrentTime") or plain_value(safe_getattr(comp, "CurrentTime"))
+
+
+def flow_view_for(comp: Any) -> Any | None:
+    current_frame = safe_getattr(comp, "CurrentFrame")
+    return safe_getattr(current_frame, "FlowView") if current_frame else None
+
+
+def flow_position_for(comp: Any, tool: Any) -> dict[str, Any] | None:
+    flow = flow_view_for(comp)
+    if not flow:
+        return None
+
+    raw_pos = safe_call(flow, "GetPosTable", tool)
+    if raw_pos is None:
+        raw_pos = safe_call(flow, "GetPos", tool)
+    if raw_pos is None:
+        return None
+
+    if isinstance(raw_pos, dict):
+        values = list(raw_pos.values())
+        if len(values) >= 2:
+            return {"x": plain_value(values[0]), "y": plain_value(values[1]), "raw": plain_value(raw_pos)}
+        return {"raw": plain_value(raw_pos)}
+    if isinstance(raw_pos, (list, tuple)) and len(raw_pos) >= 2:
+        return {"x": plain_value(raw_pos[0]), "y": plain_value(raw_pos[1]), "raw": plain_value(raw_pos)}
+    return {"raw": plain_value(raw_pos)}
+
+
+def iter_link_items(raw_links: Any) -> Iterable[tuple[str, Any]]:
+    if isinstance(raw_links, dict):
+        for key, value in raw_links.items():
+            yield str(key), value
+    elif isinstance(raw_links, (list, tuple)):
+        for index, value in enumerate(raw_links):
+            yield str(index), value
+
+
+def link_tool_summary(link: Any) -> dict[str, Any] | None:
+    tool = safe_call(link, "GetTool")
+    if not tool:
+        return None
+    attrs = attrs_for(tool)
+    return {
+        "name": attrs.get("TOOLS_Name"),
+        "tool_type": attrs.get("TOOLS_RegID") or attrs.get("TOOLST_Registration") or attrs.get("REGS_ID"),
+    }
+
+
+def output_link_summary(output: Any) -> dict[str, Any] | None:
+    if not output:
+        return None
+    attrs = attrs_for(output)
+    return {
+        "id": attrs.get("OUTS_ID"),
+        "name": attrs.get("OUTS_Name"),
+        "data_type": attrs.get("OUTS_DataType"),
+        "tool": link_tool_summary(output),
+    }
+
+
+def input_link_summary(input_link: Any) -> dict[str, Any] | None:
+    if not input_link:
+        return None
+    attrs = attrs_for(input_link)
+    return {
+        "id": attrs.get("INPS_ID"),
+        "name": attrs.get("INPS_Name"),
+        "data_type": attrs.get("INPS_DataType"),
+        "tool": link_tool_summary(input_link),
+    }
+
+
+def input_value_for(tool: Any, input_id: str | None, current_time: Any) -> Any:
+    if not input_id:
+        return None
+    value = safe_call(tool, "GetInput", input_id, current_time)
+    if value is None:
+        value = safe_call(tool, "GetInput", input_id)
+    return plain_value(value)
+
+
+def inspect_input(tool: Any, key: str, input_link: Any, current_time: Any) -> dict[str, Any]:
+    attrs = attrs_for(input_link)
+    input_id = attrs.get("INPS_ID") or key
+    data_type = attrs.get("INPS_DataType")
+    connected_output = safe_call(input_link, "GetConnectedOutput")
+    value = None if data_type == "Image" else input_value_for(tool, str(input_id), current_time)
+
+    return {
+        "key": key,
+        "id": input_id,
+        "name": attrs.get("INPS_Name") or input_id,
+        "data_type": data_type,
+        "value": value,
+        "connected_output": output_link_summary(connected_output),
+        "attrs": compact_attrs(attrs, ("INP",)),
+    }
+
+
+def inspect_output(key: str, output_link: Any) -> dict[str, Any]:
+    attrs = attrs_for(output_link)
+    connected_inputs = [
+        input_link_summary(input_link)
+        for _, input_link in iter_link_items(safe_call(output_link, "GetConnectedInputs"))
+    ]
+    return {
+        "key": key,
+        "id": attrs.get("OUTS_ID") or key,
+        "name": attrs.get("OUTS_Name") or attrs.get("OUTS_ID") or key,
+        "data_type": attrs.get("OUTS_DataType"),
+        "connected_inputs": [item for item in connected_inputs if item],
+        "attrs": compact_attrs(attrs, ("OUT",)),
+    }
+
+
+def list_inputs(tool: Any, current_time: Any) -> list[dict[str, Any]]:
+    raw_inputs = safe_call(tool, "GetInputList")
+    return [
+        inspect_input(tool, key, input_link, current_time)
+        for key, input_link in iter_link_items(raw_inputs)
+    ]
+
+
+def list_outputs(tool: Any) -> list[dict[str, Any]]:
+    raw_outputs = safe_call(tool, "GetOutputList")
+    return [inspect_output(key, output_link) for key, output_link in iter_link_items(raw_outputs)]
+
+
+def key_settings_for(inputs: list[dict[str, Any]], *, limit: int = 24) -> list[dict[str, Any]]:
+    settings: list[dict[str, Any]] = []
+    for input_item in inputs:
+        data_type = input_item.get("data_type")
+        if data_type == "Image":
+            continue
+        settings.append(
+            {
+                "id": input_item.get("id"),
+                "name": input_item.get("name"),
+                "data_type": data_type,
+                "value": input_item.get("value"),
+                "connected": input_item.get("connected_output") is not None,
+            }
+        )
+        if len(settings) >= limit:
+            break
+    return settings
+
+
+def inspect_node(comp: Any, internal_id: str, tool: Any) -> dict[str, Any]:
+    attrs = attrs_for(tool)
+    current_time = current_time_for(comp)
+    inputs = list_inputs(tool, current_time)
+    outputs = list_outputs(tool)
+    tool_type = attrs.get("TOOLS_RegID") or attrs.get("TOOLST_Registration") or attrs.get("REGS_ID")
+    name = attrs.get("TOOLS_Name") or internal_id
+    selected = bool(attrs.get("TOOLB_Selected"))
+
+    return {
+        "internal_id": internal_id,
+        "name": name,
+        "tool_type": tool_type,
+        "flow_position": flow_position_for(comp, tool),
+        "selected": selected,
+        "enabled": not bool(attrs.get("TOOLB_PassThrough")),
+        "locked": bool(attrs.get("TOOLB_Locked")),
+        "inputs": inputs,
+        "outputs": outputs,
+        "key_settings": key_settings_for(inputs),
+        "attrs": compact_attrs(attrs, ("TOOL", "REGS_")),
+    }
+
+
+def list_nodes(
+    comp: Any, *, selected_only: bool = False, tool_type: str | None = None
+) -> list[dict[str, Any]]:
     args: tuple[Any, ...]
     if tool_type:
         args = (selected_only, tool_type)
@@ -130,18 +322,47 @@ def list_nodes(comp: Any, *, selected_only: bool = False, tool_type: str | None 
 
     nodes: list[dict[str, Any]] = []
     for key, tool in raw_tools.items():
-        attrs = attrs_for(tool)
-        nodes.append(
-            {
-                "internal_id": str(key),
-                "name": attrs.get("TOOLS_Name") or str(key),
-                "tool_type": attrs.get("TOOLS_RegID") or attrs.get("TOOLST_Registration") or attrs.get("REGS_ID"),
-                "selected": attrs.get("TOOLB_Selected"),
-                "enabled": not bool(attrs.get("TOOLB_PassThrough")),
-                "attrs": attrs,
-            }
-        )
+        nodes.append(inspect_node(comp, str(key), tool))
     return nodes
+
+
+def find_node(comp: Any, node_name: str) -> dict[str, Any] | None:
+    for node in list_nodes(comp):
+        if node.get("name") == node_name or node.get("internal_id") == node_name:
+            return node
+    return None
+
+
+def agent_comp_summary(comp_summary: dict[str, Any], nodes: list[dict[str, Any]]) -> dict[str, Any]:
+    type_counts: dict[str, int] = {}
+    selected: list[str] = []
+    terminal_nodes: list[str] = []
+    for node in nodes:
+        tool_type = str(node.get("tool_type") or "unknown")
+        type_counts[tool_type] = type_counts.get(tool_type, 0) + 1
+        if node.get("selected"):
+            selected.append(str(node.get("name")))
+        if not any(output.get("connected_inputs") for output in node.get("outputs", [])):
+            terminal_nodes.append(str(node.get("name")))
+
+    return {
+        "composition_name": comp_summary.get("name"),
+        "frame_range": {
+            "global_start": comp_summary.get("global_start"),
+            "global_end": comp_summary.get("global_end"),
+            "render_start": comp_summary.get("render_start"),
+            "render_end": comp_summary.get("render_end"),
+            "current_time": comp_summary.get("current_time"),
+        },
+        "node_count": len(nodes),
+        "selected_nodes": selected,
+        "tool_type_counts": type_counts,
+        "terminal_nodes": terminal_nodes,
+        "plain_english": (
+            f"Composition {comp_summary.get('name') or '<unnamed>'} has {len(nodes)} node(s); "
+            f"{len(selected)} selected."
+        ),
+    }
 
 
 def inspect_current_composition() -> dict[str, Any]:
@@ -185,12 +406,18 @@ def inspect_current_composition() -> dict[str, Any]:
             suggested_fix="Create or open a disposable composition in standalone Fusion Studio.",
         ) | {"runtime": runtime_response(runtime)}
 
+    comp_summary = composition_summary(comp)
+    nodes = list_nodes(comp)
+    selected_nodes = list_nodes(comp, selected_only=True)
+
     return {
         "success": True,
         "operation": operation,
         "runtime": runtime_response(runtime),
-        "composition": composition_summary(comp),
-        "nodes": list_nodes(comp),
+        "composition": comp_summary,
+        "nodes": nodes,
+        "selected_nodes": selected_nodes,
+        "agent_summary": agent_comp_summary(comp_summary, nodes),
         "warnings": [],
         "errors": [],
         "summary": "Connected to Fusion and inspected the active composition.",
