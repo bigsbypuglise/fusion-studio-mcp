@@ -14,6 +14,12 @@
 - Added opt-in live pytest coverage for disposable Fusion edit validation.
 - Live-validated `Composition1` with a `Background -> Transform` chain, input/output inspection, connection inspection, selected nodes, FlowView positions, comp summary, scalar/point writes, rename, position, and selection.
 - Documented that standalone Fusion Studio 21.0.2 does not create `MediaOut` via `comp.AddTool("MediaOut", ...)`.
+- Added controlled node creation, image connection editing, input disconnect, connection inspection, and confirmed single-node deletion tools.
+- Added registry-backed create-node validation and standalone `MediaOut` rejection.
+- Added nonblocking `Saver` creation with a placeholder Clip setting.
+- Added strict per-input FuID validation when Fusion exposes allowed values.
+- Added mock and opt-in live tests for create/connect/disconnect/reconnect/replace/delete/error flows.
+- Live-confirmed built-in Background color controls as separate scalar Number inputs using `ColorControl`.
 
 ## 0.1.0 - 2026-07-13
 

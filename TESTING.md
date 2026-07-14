@@ -18,6 +18,8 @@ Current unit coverage includes:
 - Safe editing success paths for scalar and point inputs, node rename, FlowView position, and node selection.
 - Safe editing failures for missing nodes, invalid inputs, unsupported value types, disconnected Fusion, and no active comp.
 - Undo cleanup on a synthetic `SetInput` failure.
+- Controlled node creation, registry validation, image connect/disconnect, connection inspection, replace behavior, cycle rejection, deletion confirmation, and confirmed deletion.
+- Strict per-input `FuID` validation when Fusion exposes allowed values in input attrs.
 
 ## Manual Integration Test
 
@@ -60,9 +62,9 @@ Current live `Composition1` inspection result after the safe-editing milestone:
 - Both disposable nodes are selected.
 - Summary reports 2 nodes, 2 selected, type counts `Background: 1` and `Transform: 1`, and terminal node `FMC_Test_Transform`.
 
-Standalone Fusion Studio 21.0.2 does not create `MediaOut` with `comp.AddTool("MediaOut", ...)`.
-The live setup therefore validates the confirmed `Background -> Transform` chain and records the
-missing terminal `MediaOut` behavior as an API limitation needing a product decision.
+Standalone Fusion Studio 21.0.2 does not require a terminal node. `MediaOut` is treated as
+Resolve-specific and rejected for standalone creation. `Saver` is supported when created with an
+explicit placeholder `Clip` setting.
 
 ## Live Editing Test
 
@@ -84,6 +86,31 @@ Confirmed live edit behavior:
 - Missing nodes return `NODE_NOT_FOUND`.
 - Missing inputs return `INPUT_NOT_FOUND`.
 - Image inputs passed to `fusion_set_node_input` return `UNSUPPORTED_INPUT_VALUE`.
+
+## Live Connection Test
+
+Run:
+
+```bash
+cd /Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP
+RUN_FUSION_LIVE_TESTS=1 PYTHONPATH="/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:src" .venv/bin/python -m pytest tests/test_live_connections.py -q
+```
+
+Confirmed live connection and creation behavior:
+
+- `fusion_create_node` creates `Background`, `Transform`, `Blur`, and `Saver`.
+- `Saver` creation is nonblocking when a placeholder `Clip` path is supplied by the tool layer.
+- `fusion_create_node("MediaOut")` returns `TOOL_ID_NOT_CREATABLE` in standalone Fusion.
+- Invalid tool IDs return `TOOL_ID_NOT_FOUND`.
+- `fusion_connect_nodes` connects Image `Output` sockets to Image `Input` sockets.
+- Incompatible sockets, such as `Background.Output -> Transform.Blend`, return `INCOMPATIBLE_SOCKET_TYPES`.
+- Occupied target inputs return `TARGET_INPUT_OCCUPIED` unless `replace=true`.
+- `replace=true` disconnects the prior source and confirms the new source.
+- `fusion_disconnect_input` removes an existing input connection and confirms `null`.
+- `fusion_get_connections` reports image-flow links without calling output values.
+- `fusion_delete_node` rejects deletion without confirmation and deletes exactly one node with `confirm=true`.
+- Built-in Background color controls are separate scalar Number inputs. Live validation set
+  `TopLeftRed=0.25`, `TopLeftGreen=0.5`, and `TopLeftBlue=0.75`.
 
 ## Production Safety
 

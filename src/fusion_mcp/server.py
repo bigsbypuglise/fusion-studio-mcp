@@ -3,6 +3,13 @@
 from __future__ import annotations
 
 from .logging_config import configure_logging
+from .tools.connections import (
+    fusion_connect_nodes,
+    fusion_create_node,
+    fusion_delete_node,
+    fusion_disconnect_input,
+    fusion_get_connections,
+)
 from .tools.editing import (
     fusion_get_node_input,
     fusion_select_nodes,
@@ -89,6 +96,50 @@ def build_server():
         """Move one node in FlowView with undo protection."""
 
         return fusion_set_node_position(node_name, x, y)
+
+    @server.tool()
+    def fusion_create_node_tool(
+        tool_id: str, name: str | None = None, x: float | None = None, y: float | None = None
+    ) -> dict:
+        """Create one Fusion node after validating the tool id."""
+
+        return fusion_create_node(tool_id, name=name, x=x, y=y)
+
+    @server.tool()
+    def fusion_connect_nodes_tool(
+        source_node: str,
+        source_output: str,
+        target_node: str,
+        target_input: str,
+        replace: bool = False,
+    ) -> dict:
+        """Connect one Image output to one Image input."""
+
+        return fusion_connect_nodes(
+            source_node,
+            source_output,
+            target_node,
+            target_input,
+            replace=replace,
+        )
+
+    @server.tool()
+    def fusion_disconnect_input_tool(node_name: str, input_name: str) -> dict:
+        """Disconnect one node input."""
+
+        return fusion_disconnect_input(node_name, input_name)
+
+    @server.tool()
+    def fusion_get_connections_tool(node_name: str | None = None) -> dict:
+        """Return image-flow connections, optionally filtered to one node."""
+
+        return fusion_get_connections(node_name)
+
+    @server.tool()
+    def fusion_delete_node_tool(node_name: str, confirm: bool = False) -> dict:
+        """Delete one node only when confirm is true."""
+
+        return fusion_delete_node(node_name, confirm=confirm)
 
     return server
 

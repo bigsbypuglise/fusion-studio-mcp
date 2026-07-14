@@ -13,6 +13,7 @@ This project starts conservatively: prove the Fusion connection first, then expo
 - Local `.venv` created with pytest, ruff, and the Python MCP SDK
 - Read-only MCP tools implemented for status, node listing, single-node lookup, selected-node reads, and compact comp summaries
 - Guarded editing MCP tools implemented for selection, input reads/writes, renaming, and FlowView positioning
+- Controlled node creation, image connection editing, input disconnect, connection inspection, and confirmed single-node deletion implemented
 - Live editing validation passed against disposable `Composition1`
 
 ## Requirements
@@ -103,6 +104,17 @@ fusion_get_node_input_tool(node_name="Transform1", input_name="Blend")
 fusion_set_node_input_tool(node_name="Transform1", input_name="Blend", value=0.5)
 fusion_set_node_name_tool(node_name="Transform1", new_name="Transform_Main")
 fusion_set_node_position_tool(node_name="Transform_Main", x=0, y=0)
+fusion_create_node_tool(tool_id="Blur", name="Blur_Main", x=1, y=0)
+fusion_connect_nodes_tool(
+  source_node="Transform_Main",
+  source_output="Output",
+  target_node="Blur_Main",
+  target_input="Input",
+  replace=false
+)
+fusion_get_connections_tool(node_name="Blur_Main")
+fusion_disconnect_input_tool(node_name="Blur_Main", input_name="Input")
+fusion_delete_node_tool(node_name="Blur_Main", confirm=true)
 ```
 
 Example compact summary response from live empty `Composition1`:
@@ -134,17 +146,28 @@ Implemented editing tools:
 - `fusion_set_node_input_tool(node_name, input_name, value)`
 - `fusion_set_node_name_tool(node_name, new_name)`
 - `fusion_set_node_position_tool(node_name, x, y)`
+- `fusion_create_node_tool(tool_id, name=None, x=None, y=None)`
+- `fusion_connect_nodes_tool(source_node, source_output, target_node, target_input, replace=False)`
+- `fusion_disconnect_input_tool(node_name, input_name)`
+- `fusion_get_connections_tool(node_name=None)`
+- `fusion_delete_node_tool(node_name, confirm=False)`
 
 `fusion_set_node_input_tool` supports common Fusion value types:
 
 - finite scalar numbers
 - booleans, converted to `1` or `0` for numeric Fusion inputs
-- strings for `Text` and `FuID` inputs
+- strings for `Text` inputs
+- strings for `FuID` inputs, validated against per-input choices when Fusion exposes them
 - points as `[x, y]` or `{"x": x, "y": y}`
-- colors as `[r, g, b]`, `[r, g, b, a]`, or matching dict keys when Fusion exposes a `Color` input
+- colors as `[r, g, b]`, `[r, g, b, a]`, or matching dict keys when Fusion exposes a true `Color` input
 
 Unsupported or ambiguous values return a structured failure and do not attempt a write. Image inputs
 are rejected by value-setting tools because they must be edited as connections, not scalar values.
+
+Built-in Background color controls in Fusion Studio 21.0.2 are exposed as separate numeric channel
+inputs such as `TopLeftRed`, `TopLeftGreen`, `TopLeftBlue`, and `TopLeftAlpha`, each using
+`INPID_InputControl == "ColorControl"` and `INPS_DataType == "Number"`. Live validation confirmed
+setting these channels with scalar floats, for example `TopLeftRed = 0.25`.
 
 Example success response:
 
@@ -175,6 +198,55 @@ Example validation failure:
 }
 ```
 
+## Connection And Node Tools
+
+Connection editing is currently scoped to Image flow links. The tool layer rejects modifier,
+expression, mask, and scalar links with explicit socket metadata instead of pretending they are
+ordinary image pipes.
+
+Safety behavior:
+
+- tool IDs are checked against Fusion's local registry before creation
+- `MediaOut` is rejected in standalone Fusion because its registry class is not creatable there
+- `Saver` is creatable with an explicit placeholder Clip path to avoid Fusion opening a file dialog
+- target inputs are not replaced unless `replace=true`
+- self-connections and obvious image-flow cycles are rejected
+- deletion requires `confirm=true` and only accepts one node name per call
+- all create/connect/disconnect/delete operations use Fusion undo groups
+
+Example connection success:
+
+```json
+{
+  "success": true,
+  "operation": "fusion_connect_nodes",
+  "previous_state": null,
+  "requested_state": {
+    "source_node": "Background1",
+    "source_output": "Output",
+    "target_node": "Transform1",
+    "target_input": "Input",
+    "replace": false
+  },
+  "confirmed_state": {
+    "node": "Background1",
+    "output": "Output",
+    "data_type": "Image"
+  }
+}
+```
+
+Example delete guard:
+
+```json
+{
+  "success": false,
+  "operation": "fusion_delete_node",
+  "error_code": "DELETE_CONFIRMATION_REQUIRED",
+  "error_message": "Deletion requires confirm=true."
+}
+```
+
 ## Testing
 
 Run unit tests and lint:
@@ -185,10 +257,10 @@ cd /Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP
 .venv/bin/python -m ruff check src tests scripts
 ```
 
-Run the opt-in live editing test only against a disposable active Fusion composition:
+Run the opt-in live tests only against a disposable active Fusion composition:
 
 ```bash
-RUN_FUSION_LIVE_TESTS=1 PYTHONPATH="/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:src" .venv/bin/python -m pytest tests/test_live_editing.py -q
+RUN_FUSION_LIVE_TESTS=1 PYTHONPATH="/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:src" .venv/bin/python -m pytest tests/test_live_editing.py tests/test_live_connections.py -q
 ```
 
 ## Safety
@@ -200,8 +272,6 @@ Read-only inspection intentionally does not call `Output.GetValue()` because tha
 
 Production compositions should not be used for integration testing.
 
-Standalone Fusion Studio 21.0.2 did not create a Resolve-style `MediaOut` node via
-`comp.AddTool("MediaOut", ...)` during live validation. The disposable live test comp therefore uses
-a confirmed non-rendering `Background -> Transform` chain and treats the terminal Transform as the
-summary terminal node until Anj decides whether standalone output should use Saver, no terminal node,
-or Resolve-specific behavior later.
+Standalone Fusion Studio 21.0.2 treats `MediaOut` as Resolve-specific for this project. Standalone
+Fusion does not require a terminal node. `Saver` is supported as a normal standalone tool when created
+with an explicit placeholder `Clip` setting; no render is triggered by creation or inspection.

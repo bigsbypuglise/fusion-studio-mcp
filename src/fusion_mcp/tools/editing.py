@@ -240,10 +240,28 @@ def _coerce_input_value(input_attrs: dict[str, Any], requested: Any) -> tuple[An
         return None, "Color input requires [r, g, b], [r, g, b, a], or matching dict keys."
     if data_type in {"Text", "FuID"}:
         if isinstance(requested, str):
+            if data_type == "FuID":
+                allowed_values = discover_fuid_values(input_attrs)
+                if allowed_values and requested not in allowed_values:
+                    allowed = ", ".join(allowed_values)
+                    return None, f"FuID input requires one of: {allowed}."
             return requested, None
         return None, f"{data_type} input requires a string."
 
     return None, f"Unsupported input data type {data_type!r}."
+
+
+def discover_fuid_values(input_attrs: dict[str, Any]) -> list[str]:
+    """Return per-input FuID choices when Fusion exposes them in attrs."""
+
+    values: list[str] = []
+    for key, attr_value in input_attrs.items():
+        if not key.endswith("_ID") or not isinstance(attr_value, dict):
+            continue
+        for value in attr_value.values():
+            if isinstance(value, str):
+                values.append(value)
+    return sorted(set(values))
 
 
 def _edit_success(

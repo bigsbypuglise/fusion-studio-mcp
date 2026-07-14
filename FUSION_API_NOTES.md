@@ -53,14 +53,44 @@ Live final disposable comp state:
 - `FMC_Test_Transform.Blend` confirmed at `0.42`.
 - Compact summary reports `node_count: 2`, `selected_nodes: ["FMC_Test_Background", "FMC_Test_Transform"]`, `tool_type_counts: {"Background": 1, "Transform": 1}`, and terminal node `FMC_Test_Transform`.
 
+## Confirmed Fusion 21 Connection/Create/Delete Behavior: 2026-07-14
+
+- Fusion's `fusion.GetRegList()` returns registry objects whose attrs include `REGS_ID`, `REGS_Name`, `REGS_UIName`, `REGI_ClassType`, and `REGB_Unpredictable`.
+- Creatable standalone flow tools confirmed in this milestone:
+  - `Background`, class type `11.0`.
+  - `Transform`, class type `3.0`.
+  - `Blur`, class type `3.0`.
+  - `Saver`, class type `19.0`.
+- `MediaOut` appears in the registry, but with class type `0.0`; it is treated as non-creatable/Resolve-specific in standalone Fusion.
+- `Saver` is registered with `REGB_Unpredictable: true`. Creating it without settings can trigger blocking file-dialog behavior. Creating it with defsettings `{"Clip": "/tmp/fusionmcp_saver_placeholder.exr"}` is live-confirmed nonblocking.
+- Input-side connection is the reliable path: `target_input.ConnectTo(source_output)` returns `True` and creates the image-flow link.
+- Disconnect is live-confirmed with `target_input.ConnectTo()` and returns `True`.
+- Deletion is live-confirmed with `tool.Delete()`. The MCP layer requires `confirm=true` and only accepts one node name per call.
+- Existing input connections are detected with `input.GetConnectedOutput()`.
+- Output fanout is inspected with `output.GetConnectedInputs()`.
+- The connection editor currently supports Image-to-Image flow connections only. Non-image/modifier/expression/mask/scalar links are reported distinctly and rejected for editing.
+- Obvious cycles are rejected by walking existing image-flow edges from the target back toward the source before connecting.
+- Built-in Background color controls are not exposed as a single `Color` data type. Fusion exposes them as separate Number inputs with `INPID_InputControl == "ColorControl"`, e.g. `TopLeftRed`, `TopLeftGreen`, `TopLeftBlue`, and `TopLeftAlpha`.
+- Live color write format confirmed: set each channel as a scalar float, e.g. `tool.SetInput("TopLeftRed", 0.25)`, `TopLeftGreen = 0.5`, `TopLeftBlue = 0.75`.
+- Per-input FuID choices can be discovered from attrs such as `INPIDT_MultiButtonControl_ID`; the tool layer now validates requested FuID strings against discovered values when available.
+
+Live connection-test graph:
+
+- Created `Background`, second `Background`, `Transform`, `Blur`, and `Saver`.
+- Connected first background to transform, transform to blur, disconnected and reconnected blur.
+- Replaced transform's input with the second background using `replace=true`.
+- Renamed/repositioned the Blur, then deleted it with `confirm=true`.
+- Final surviving connection from that live test: `FMC_Conn_BG2_*.Output -> FMC_Conn_TX_*.Input`.
+- Final Saver node survived as an unconnected standalone output-capable tool with placeholder Clip.
+
 ## Current Write API Limits
 
-- No node deletion is implemented.
-- No connection editing tool is implemented yet, even though input-side `ConnectTo(output)` is live-confirmed.
 - No render-triggering output reads are used.
-- `MediaOut` is unavailable in standalone Fusion Studio 21.0.2 through `AddTool("MediaOut")`; decide whether this project should use standalone `Saver`, leave terminal Transform nodes, or later add Resolve-specific support.
-- Color input writes are supported by value coercion when Fusion exposes an input with `INPS_DataType == "Color"`, but a live built-in color input has not yet been confirmed in `Composition1`.
-- Enum-like `FuID` inputs accept strings in the tool layer, but each tool's allowed values still need per-input validation before broad automation.
+- Connection editing currently supports Image flow sockets only.
+- There is not yet a tool to create or edit modifier/expression links.
+- There is not yet a tool to set a Background corner color as one grouped RGB/RGBA value; use scalar channel inputs for now.
+- `Saver` creation uses `/tmp/fusionmcp_saver_placeholder.exr` unless/until the create-node API grows a settings argument.
+- `MediaOut` remains Resolve-specific for this project.
 - Ambiguous display names are rejected; callers should prefer exact input IDs from `fusion_get_node`.
 
 ## Discovery: 2026-07-13
