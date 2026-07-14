@@ -43,9 +43,20 @@ Local Fusion Lua scripts reference:
 - tool attributes such as `TOOLS_Name` and `TOOLB_Selected`
 - composition attributes such as `COMPN_RenderStart`, `COMPN_RenderEnd`, and `COMPN_GlobalStart`
 
+## Verified Local Manual References
+
+The extracted manual documents:
+
+- `Fusion.GetCurrentComp()`
+- `Fusion.NewComp([quiet][, autoclose][, hidden])`
+- `Fusion.LoadComp(...)`
+- `Composition.GetToolList([selected][, regid])`
+- `Composition.AddTool(id[, defsettings][, xpos][, ypos])`
+- `Composition.Save(filename)`
+
 ## Live Connection Status
 
-During initial discovery, Fusion was not running. `fusionscript.scriptapp("Fusion")` returned `None`.
+During initial discovery, Fusion was not visible via process search. A later script probe connected to Fusion through `fusionscript.scriptapp("Fusion")`, but `fusion.GetCurrentComp()` returned `None`.
 
-The next verification step is to open standalone Fusion Studio with a disposable comp and run `scripts/test_fusion_connection.py`.
+The next verification step is to open or create a disposable composition in standalone Fusion Studio and run `scripts/test_fusion_connection.py`.
 
