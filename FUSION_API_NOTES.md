@@ -27,6 +27,42 @@
 - Non-image input values are read with `tool.GetInput(input_id, current_time)` and fall back to `tool.GetInput(input_id)` if needed.
 - Output values are not read during inspection. `PlainOutput.GetValue()` can trigger rendering upstream and is intentionally avoided in read-only graph inspection.
 
+## Confirmed Fusion 21 Edit Behavior: 2026-07-14
+
+- Live disposable comp `Composition1` was prepared through the Fusion scripting API.
+- `composition.AddTool("Background", x, y)` creates a Background tool.
+- `composition.AddTool("Transform", x, y)` creates a Transform tool.
+- `composition.AddTool("MediaOut", x, y)` returns `None` in standalone Fusion Studio 21.0.2. This appears to be a Resolve Fusion-page node, not a standalone Fusion Studio tool registration.
+- `Background.Output` can be connected to `Transform.Input` by calling `TransformInput.ConnectTo(BackgroundOutput)`.
+- `PlainOutput.ConnectTo(PlainInput)` returned `None` and did not establish the connection in the live test; the input-side `ConnectTo(output)` call succeeded.
+- `tool.SetAttrs({"TOOLS_Name": "NewName"})` renames a tool and `TOOLS_Name` confirms the result.
+- `composition.SetActiveTool(tool)` selects a single active tool.
+- `composition.CurrentFrame.FlowView.Select(tool, true_or_false)` selects and deselects tools in the Flow view and supports multi-selection.
+- `composition.CurrentFrame.FlowView.SetPos(tool, x, y)` moves a tool in FlowView. Fusion confirmed positions through `GetPosTable(tool)`.
+- `tool.SetInput(input_id, value)` writes scalar number inputs such as Transform `Blend` and `Size`.
+- Transform `Center` accepts a Python dict with integer keys `{1: x, 2: y}`. Fusion confirms it as an indexed table and includes a third `0.0` coordinate.
+- Image inputs are connection inputs and should not be set through scalar `SetInput` tools.
+- Write operations were wrapped with `composition.Lock()`, `composition.StartUndo(label)`, `composition.EndUndo(True)`, and `composition.Unlock()`.
+- The safety wrapper closes `EndUndo` and `Unlock` in `finally`, so synthetic failed operations in mocks do not leave an undo group open.
+
+Live final disposable comp state:
+
+- `FMC_Test_Background`, type `Background`, selected, FlowView position approximately `(-1.999, 0.0)`.
+- `FMC_Test_Transform`, type `Transform`, selected, FlowView position `(0.0, 0.0)`.
+- `FMC_Test_Background.Output -> FMC_Test_Transform.Input`.
+- `FMC_Test_Transform.Blend` confirmed at `0.42`.
+- Compact summary reports `node_count: 2`, `selected_nodes: ["FMC_Test_Background", "FMC_Test_Transform"]`, `tool_type_counts: {"Background": 1, "Transform": 1}`, and terminal node `FMC_Test_Transform`.
+
+## Current Write API Limits
+
+- No node deletion is implemented.
+- No connection editing tool is implemented yet, even though input-side `ConnectTo(output)` is live-confirmed.
+- No render-triggering output reads are used.
+- `MediaOut` is unavailable in standalone Fusion Studio 21.0.2 through `AddTool("MediaOut")`; decide whether this project should use standalone `Saver`, leave terminal Transform nodes, or later add Resolve-specific support.
+- Color input writes are supported by value coercion when Fusion exposes an input with `INPS_DataType == "Color"`, but a live built-in color input has not yet been confirmed in `Composition1`.
+- Enum-like `FuID` inputs accept strings in the tool layer, but each tool's allowed values still need per-input validation before broad automation.
+- Ambiguous display names are rejected; callers should prefer exact input IDs from `fusion_get_node`.
+
 ## Discovery: 2026-07-13
 
 - OS: macOS 26.5.2, build 25F84.

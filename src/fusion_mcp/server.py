@@ -3,6 +3,13 @@
 from __future__ import annotations
 
 from .logging_config import configure_logging
+from .tools.editing import (
+    fusion_get_node_input,
+    fusion_select_nodes,
+    fusion_set_node_input,
+    fusion_set_node_name,
+    fusion_set_node_position,
+)
 from .tools.inspection import (
     fusion_get_node,
     fusion_get_selected_nodes,
@@ -52,6 +59,36 @@ def build_server():
         """Return a compact active-comp summary for AI agents."""
 
         return fusion_summarize_comp()
+
+    @server.tool()
+    def fusion_select_nodes_tool(node_names: list[str]) -> dict:
+        """Select active-composition nodes by exact name or internal id."""
+
+        return fusion_select_nodes(node_names)
+
+    @server.tool()
+    def fusion_get_node_input_tool(node_name: str, input_name: str) -> dict:
+        """Return one node input's metadata and current non-image value."""
+
+        return fusion_get_node_input(node_name, input_name)
+
+    @server.tool()
+    def fusion_set_node_input_tool(node_name: str, input_name: str, value) -> dict:
+        """Set one scalar/string/point/color node input with undo protection."""
+
+        return fusion_set_node_input(node_name, input_name, value)
+
+    @server.tool()
+    def fusion_set_node_name_tool(node_name: str, new_name: str) -> dict:
+        """Rename one node with undo protection."""
+
+        return fusion_set_node_name(node_name, new_name)
+
+    @server.tool()
+    def fusion_set_node_position_tool(node_name: str, x: float, y: float) -> dict:
+        """Move one node in FlowView with undo protection."""
+
+        return fusion_set_node_position(node_name, x, y)
 
     return server
 

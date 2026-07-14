@@ -8,6 +8,12 @@
 - Added mock-based automated tests for Fusion graph inspection.
 - Added `scripts/inspect_read_only.py` for live read-only probes.
 - Documented confirmed Fusion Studio 21.0.2 read behavior and current API limits.
+- Added guarded editing tools for selecting nodes, reading one input, setting one input, renaming nodes, and moving nodes in FlowView.
+- Added undo-protected write scaffolding that closes undo groups and unlocks comps on failed operations.
+- Added mock tests for successful edits, missing nodes, invalid inputs, unsupported values, renaming, FlowView positioning, undo cleanup, disconnected Fusion, and no active comp.
+- Added opt-in live pytest coverage for disposable Fusion edit validation.
+- Live-validated `Composition1` with a `Background -> Transform` chain, input/output inspection, connection inspection, selected nodes, FlowView positions, comp summary, scalar/point writes, rename, position, and selection.
+- Documented that standalone Fusion Studio 21.0.2 does not create `MediaOut` via `comp.AddTool("MediaOut", ...)`.
 
 ## 0.1.0 - 2026-07-13
 
