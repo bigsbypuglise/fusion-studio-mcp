@@ -83,14 +83,46 @@ Live connection-test graph:
 - Final surviving connection from that live test: `FMC_Conn_BG2_*.Output -> FMC_Conn_TX_*.Input`.
 - Final Saver node survived as an unconnected standalone output-capable tool with placeholder Clip.
 
+## Confirmed Fusion 21 Animation/Expression Behavior: 2026-07-14
+
+- Native Fusion keyframe creation from Python matches the bundled `Bake Animation.lua` pattern.
+- For scalar inputs, call `tool.AddModifier(input_id, "BezierSpline")`, then assign keyframes with `input_link[frame] = value`.
+- For Point inputs, call `tool.AddModifier(input_id, "Path")`, then assign point keyframes with indexed point tables such as `{1: x, 2: y}`.
+- Python item access reads animated values at frames: `input_link[frame]`.
+- `BezierSpline.GetKeyFrames()` returns a dict keyed by frame strings such as `"0.0"` and `"20.0"`; values include spline handle metadata and the scalar value at key `"1"`.
+- `Path.GetKeyFrames()` returns index-to-frame mappings such as `{"1": 0.0, "2": 20.0}`; point values are read back from `input_link[frame]`.
+- `BezierSpline.DeleteKeyFrames(frame)` safely deletes one scalar keyframe.
+- Python item deletion such as `del input_link[frame]` is unsafe; a live probe crashed the Python bridge, so the MCP tools do not use it.
+- Single-key deletion for Point `Path` animation is not implemented because Path did not expose `DeleteKeyFrames` in the live probe.
+- Clearing native animation is implemented by disconnecting the input and deleting the native modifier.
+- Expressions use `input_link.SetExpression(expression)` and `input_link.GetExpression()`.
+- Removing expressions uses `input_link.SetExpression(None)`.
+- Fusion may accept syntactically bad expression strings; the MCP tool probes the value at current time and rejects expressions that evaluate to `None`, then removes the expression.
+- The tool layer distinguishes:
+  - `static`: no expression and no connected modifier/output.
+  - `keyframed`: connected to `BezierSpline` or `Path`.
+  - `expression`: `GetExpression()` returns a non-empty expression string.
+  - `modifier`: connected to another modifier/output type.
+- The tool layer does not silently replace keyframes, expressions, or modifiers. Existing occupied states must be removed first.
+
+Live animation-test findings:
+
+- Transform `Size` was keyed at frames `0`, `10`, and `20`; deleting frame `10` left frames `0` and `20`.
+- Transform `Center` was keyed at frames `0` and `20` through a `Path` modifier.
+- Transform `Angle` accepted expression `time/10`, then returned to static state after confirmed removal.
+- `Saver` creation with `settings={"Clip": "/tmp/fusionmcp_live_*.exr"}` succeeded without placeholder warnings.
+- Grouped RGB dict settings were rejected for Background scalar channel inputs, while scalar channel settings succeeded.
+
 ## Current Write API Limits
 
 - No render-triggering output reads are used.
 - Connection editing currently supports Image flow sockets only.
 - There is not yet a tool to create or edit modifier/expression links.
 - There is not yet a tool to set a Background corner color as one grouped RGB/RGBA value; use scalar channel inputs for now.
-- `Saver` creation uses `/tmp/fusionmcp_saver_placeholder.exr` unless/until the create-node API grows a settings argument.
+- `Saver` creation uses `/tmp/fusionmcp_saver_placeholder.exr` only when no `settings.Clip` is supplied.
 - `MediaOut` remains Resolve-specific for this project.
+- Single-key deletion is supported for scalar BezierSpline animation; Point Path single-key deletion remains unsupported.
+- There is no explicit replacement option yet for overwriting existing keyframes/expressions; callers must delete/clear/remove first.
 - Ambiguous display names are rejected; callers should prefer exact input IDs from `fusion_get_node`.
 
 ## Discovery: 2026-07-13

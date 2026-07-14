@@ -3,6 +3,15 @@
 from __future__ import annotations
 
 from .logging_config import configure_logging
+from .tools.animation import (
+    fusion_clear_keyframes,
+    fusion_delete_keyframe,
+    fusion_get_expression,
+    fusion_get_keyframes,
+    fusion_remove_expression,
+    fusion_set_expression,
+    fusion_set_keyframe,
+)
 from .tools.connections import (
     fusion_connect_nodes,
     fusion_create_node,
@@ -99,11 +108,15 @@ def build_server():
 
     @server.tool()
     def fusion_create_node_tool(
-        tool_id: str, name: str | None = None, x: float | None = None, y: float | None = None
+        tool_id: str,
+        name: str | None = None,
+        x: float | None = None,
+        y: float | None = None,
+        settings: dict | None = None,
     ) -> dict:
         """Create one Fusion node after validating the tool id."""
 
-        return fusion_create_node(tool_id, name=name, x=x, y=y)
+        return fusion_create_node(tool_id, name=name, x=x, y=y, settings=settings)
 
     @server.tool()
     def fusion_connect_nodes_tool(
@@ -140,6 +153,52 @@ def build_server():
         """Delete one node only when confirm is true."""
 
         return fusion_delete_node(node_name, confirm=confirm)
+
+    @server.tool()
+    def fusion_set_keyframe_tool(node_name: str, input_name: str, frame: float, value) -> dict:
+        """Set one keyframe on a scalar or point input."""
+
+        return fusion_set_keyframe(node_name, input_name, frame, value)
+
+    @server.tool()
+    def fusion_get_keyframes_tool(node_name: str, input_name: str) -> dict:
+        """Return keyframes and animation state for one input."""
+
+        return fusion_get_keyframes(node_name, input_name)
+
+    @server.tool()
+    def fusion_delete_keyframe_tool(
+        node_name: str, input_name: str, frame: float, confirm: bool = False
+    ) -> dict:
+        """Delete one scalar BezierSpline keyframe when confirmed."""
+
+        return fusion_delete_keyframe(node_name, input_name, frame, confirm=confirm)
+
+    @server.tool()
+    def fusion_clear_keyframes_tool(node_name: str, input_name: str, confirm: bool = False) -> dict:
+        """Clear native keyframed animation from one input when confirmed."""
+
+        return fusion_clear_keyframes(node_name, input_name, confirm=confirm)
+
+    @server.tool()
+    def fusion_set_expression_tool(node_name: str, input_name: str, expression: str) -> dict:
+        """Set a native Fusion expression on one static scalar or point input."""
+
+        return fusion_set_expression(node_name, input_name, expression)
+
+    @server.tool()
+    def fusion_get_expression_tool(node_name: str, input_name: str) -> dict:
+        """Return expression and state for one input."""
+
+        return fusion_get_expression(node_name, input_name)
+
+    @server.tool()
+    def fusion_remove_expression_tool(
+        node_name: str, input_name: str, confirm: bool = False
+    ) -> dict:
+        """Remove one expression when confirmed."""
+
+        return fusion_remove_expression(node_name, input_name, confirm=confirm)
 
     return server
 

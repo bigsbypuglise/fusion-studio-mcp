@@ -14,6 +14,7 @@ This project starts conservatively: prove the Fusion connection first, then expo
 - Read-only MCP tools implemented for status, node listing, single-node lookup, selected-node reads, and compact comp summaries
 - Guarded editing MCP tools implemented for selection, input reads/writes, renaming, and FlowView positioning
 - Controlled node creation, image connection editing, input disconnect, connection inspection, and confirmed single-node deletion implemented
+- Configurable node creation plus native keyframe and expression tools implemented
 - Live editing validation passed against disposable `Composition1`
 
 ## Requirements
@@ -105,6 +106,13 @@ fusion_set_node_input_tool(node_name="Transform1", input_name="Blend", value=0.5
 fusion_set_node_name_tool(node_name="Transform1", new_name="Transform_Main")
 fusion_set_node_position_tool(node_name="Transform_Main", x=0, y=0)
 fusion_create_node_tool(tool_id="Blur", name="Blur_Main", x=1, y=0)
+fusion_create_node_tool(
+  tool_id="Saver",
+  name="Saver_Main",
+  x=2,
+  y=0,
+  settings={"Clip": "/tmp/example.exr"}
+)
 fusion_connect_nodes_tool(
   source_node="Transform_Main",
   source_output="Output",
@@ -115,6 +123,13 @@ fusion_connect_nodes_tool(
 fusion_get_connections_tool(node_name="Blur_Main")
 fusion_disconnect_input_tool(node_name="Blur_Main", input_name="Input")
 fusion_delete_node_tool(node_name="Blur_Main", confirm=true)
+fusion_set_keyframe_tool(node_name="Transform_Main", input_name="Size", frame=0, value=1.0)
+fusion_get_keyframes_tool(node_name="Transform_Main", input_name="Size")
+fusion_delete_keyframe_tool(node_name="Transform_Main", input_name="Size", frame=10, confirm=true)
+fusion_clear_keyframes_tool(node_name="Transform_Main", input_name="Center", confirm=true)
+fusion_set_expression_tool(node_name="Transform_Main", input_name="Angle", expression="time/10")
+fusion_get_expression_tool(node_name="Transform_Main", input_name="Angle")
+fusion_remove_expression_tool(node_name="Transform_Main", input_name="Angle", confirm=true)
 ```
 
 Example compact summary response from live empty `Composition1`:
@@ -151,6 +166,13 @@ Implemented editing tools:
 - `fusion_disconnect_input_tool(node_name, input_name)`
 - `fusion_get_connections_tool(node_name=None)`
 - `fusion_delete_node_tool(node_name, confirm=False)`
+- `fusion_set_keyframe_tool(node_name, input_name, frame, value)`
+- `fusion_get_keyframes_tool(node_name, input_name)`
+- `fusion_delete_keyframe_tool(node_name, input_name, frame, confirm=False)`
+- `fusion_clear_keyframes_tool(node_name, input_name, confirm=False)`
+- `fusion_set_expression_tool(node_name, input_name, expression)`
+- `fusion_get_expression_tool(node_name, input_name)`
+- `fusion_remove_expression_tool(node_name, input_name, confirm=False)`
 
 `fusion_set_node_input_tool` supports common Fusion value types:
 
@@ -200,6 +222,12 @@ Example validation failure:
 
 ## Connection And Node Tools
 
+`fusion_create_node_tool` accepts optional `settings`, applied after the node exists and is
+validated. Setting failures produce a partial result: the created node remains in the comp, successful
+settings are reported, and failed settings include per-input error codes. `Saver` can receive its
+Clip path through `settings={"Clip": "/path/to/output.exr"}` and no longer needs the placeholder when
+that setting is supplied.
+
 Connection editing is currently scoped to Image flow links. The tool layer rejects modifier,
 expression, mask, and scalar links with explicit socket metadata instead of pretending they are
 ordinary image pipes.
@@ -247,6 +275,39 @@ Example delete guard:
 }
 ```
 
+## Animation And Expressions
+
+Native keyframes use Fusion's own modifiers:
+
+- scalar inputs use `BezierSpline`
+- Point inputs use `Path`
+- expressions use `input.SetExpression(...)`
+
+The tools distinguish `static`, `keyframed`, `expression`, and other `modifier` states. They reject
+silent overwrites: setting a keyframe on an expression input, setting an expression on a keyframed
+input, or setting a duplicate keyframe returns a structured error. Removing animation/expression data
+requires `confirm=true`.
+
+Live-confirmed examples:
+
+```json
+{
+  "success": true,
+  "operation": "fusion_get_keyframes",
+  "keyframes": [
+    { "frame": 0.0, "value": 1.0 },
+    { "frame": 20.0, "value": 3.0 }
+  ],
+  "state": {
+    "state_type": "keyframed",
+    "modifier_type": "BezierSpline"
+  }
+}
+```
+
+Bad expressions are rejected when Fusion accepts the expression string but it evaluates to `None` at
+the current frame.
+
 ## Testing
 
 Run unit tests and lint:
@@ -260,7 +321,7 @@ cd /Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP
 Run the opt-in live tests only against a disposable active Fusion composition:
 
 ```bash
-RUN_FUSION_LIVE_TESTS=1 PYTHONPATH="/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:src" .venv/bin/python -m pytest tests/test_live_editing.py tests/test_live_connections.py -q
+RUN_FUSION_LIVE_TESTS=1 PYTHONPATH="/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:src" .venv/bin/python -m pytest tests/test_live_editing.py tests/test_live_connections.py tests/test_live_animation.py -q
 ```
 
 ## Safety

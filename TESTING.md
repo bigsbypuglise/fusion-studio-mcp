@@ -20,6 +20,7 @@ Current unit coverage includes:
 - Undo cleanup on a synthetic `SetInput` failure.
 - Controlled node creation, registry validation, image connect/disconnect, connection inspection, replace behavior, cycle rejection, deletion confirmation, and confirmed deletion.
 - Strict per-input `FuID` validation when Fusion exposes allowed values in input attrs.
+- Configurable node creation settings, partial setting failure reports, scalar/point keyframes, expression set/get/remove, confirmation guards, bad expressions, occupied animation states, and non-animatable inputs.
 
 ## Manual Integration Test
 
@@ -111,6 +112,30 @@ Confirmed live connection and creation behavior:
 - `fusion_delete_node` rejects deletion without confirmation and deletes exactly one node with `confirm=true`.
 - Built-in Background color controls are separate scalar Number inputs. Live validation set
   `TopLeftRed=0.25`, `TopLeftGreen=0.5`, and `TopLeftBlue=0.75`.
+
+## Live Animation Test
+
+Run:
+
+```bash
+cd /Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP
+RUN_FUSION_LIVE_TESTS=1 PYTHONPATH="/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:src" .venv/bin/python -m pytest tests/test_live_animation.py -q
+```
+
+Confirmed live animation behavior:
+
+- `fusion_create_node("Saver", settings={"Clip": path})` creates Saver without placeholder warnings.
+- Create-node settings are applied after creation; partial failures report successes and failures.
+- Grouped RGB/RGBA dictionaries are rejected for Background channel inputs because Fusion exposes those as scalar Number controls.
+- Transform `Size` keyframes use `BezierSpline`.
+- Transform `Center` keyframes use `Path`.
+- Live test animated Size at frames `0`, `10`, and `20`, then deleted frame `10`; remaining Size frames were `0` and `20`.
+- Live test animated Center at frames `0` and `20` and read both point values back.
+- `fusion_set_expression("Angle", "time/10")` succeeds; `fusion_remove_expression(..., confirm=true)` restores static state.
+- Bad expression strings that evaluate to `None` at the current frame return `SET_EXPRESSION_FAILED`.
+- Duplicate keyframes return `KEYFRAME_EXISTS`.
+- Setting expressions on occupied keyframed inputs returns `ANIMATION_STATE_OCCUPIED`.
+- Invalid frames, missing nodes, and image inputs return structured errors.
 
 ## Production Safety
 

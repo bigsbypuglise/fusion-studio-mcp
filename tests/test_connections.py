@@ -63,8 +63,18 @@ class FakeTool:
             "TOOLB_Locked": False,
         }
         self._outputs = {"Output": FakeOutput(self)}
-        self._inputs = {"Input": FakeInput(self)}
-        self._values: dict[str, Any] = {}
+        self._inputs = {
+            "Input": FakeInput(self),
+            "Blend": FakeInput(self, "Blend", "Number"),
+            "Center": FakeInput(self, "Center", "Point"),
+            "Clip": FakeInput(self, "Clip", "Text"),
+            "Filter": FakeInput(self, "Filter", "FuID"),
+        }
+        self._inputs["Filter"]._attrs["INPIDT_MultiButtonControl_ID"] = {
+            "1": "Box",
+            "2": "Gaussian",
+        }
+        self._values: dict[str, Any] = {"Blend": 1.0, "Clip": "", "Filter": "Box"}
 
     def GetAttrs(self, attr_name: str | None = None) -> Any:
         if attr_name:
@@ -82,6 +92,9 @@ class FakeTool:
 
     def GetInput(self, input_id: str, time: Any = None) -> Any:
         return self._values.get(input_id)
+
+    def SetInput(self, input_id: str, value: Any) -> None:
+        self._values[input_id] = value
 
     def Delete(self) -> None:
         self.deleted = True
@@ -179,6 +192,49 @@ def test_create_node_success(monkeypatch) -> None:
     assert response["confirmed_state"]["node_count"] == 4
     assert comp.start_undo_count == 1
     assert comp.end_undo_count == 1
+
+
+def test_create_node_applies_settings(monkeypatch) -> None:
+    set_active_comp(monkeypatch, FakeComp())
+
+    response = connections.fusion_create_node(
+        "Blur",
+        name="BlurWithSettings",
+        settings={"Blend": 0.5, "Filter": "Gaussian"},
+    )
+
+    assert response["success"] is True
+    assert response["confirmed_state"]["settings"][0]["success"] is True
+    assert response["confirmed_state"]["settings"][1]["confirmed_value"] == "Gaussian"
+
+
+def test_create_node_reports_partial_setting_failures(monkeypatch) -> None:
+    set_active_comp(monkeypatch, FakeComp())
+
+    response = connections.fusion_create_node(
+        "Blur",
+        name="BlurPartial",
+        settings={"Blend": 0.5, "Filter": "DefinitelyBad"},
+    )
+
+    assert response["success"] is False
+    assert response["error_code"] == "CREATE_NODE_PARTIAL_SETTINGS_FAILED"
+    assert response["partial_changes"][0]["success"] is True
+    assert response["partial_changes"][1]["success"] is False
+
+
+def test_create_saver_uses_supplied_clip_setting(monkeypatch) -> None:
+    set_active_comp(monkeypatch, FakeComp())
+
+    response = connections.fusion_create_node(
+        "Saver",
+        name="SaverWithClip",
+        settings={"Clip": "/tmp/custom.exr"},
+    )
+
+    assert response["success"] is True
+    assert response["confirmed_state"]["settings"][0]["applied_during_add_tool"] is True
+    assert response["warnings"] == []
 
 
 def test_create_node_rejects_invalid_tool_id(monkeypatch) -> None:

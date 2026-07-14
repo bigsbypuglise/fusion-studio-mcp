@@ -20,6 +20,11 @@
 - Added strict per-input FuID validation when Fusion exposes allowed values.
 - Added mock and opt-in live tests for create/connect/disconnect/reconnect/replace/delete/error flows.
 - Live-confirmed built-in Background color controls as separate scalar Number inputs using `ColorControl`.
+- Added configurable node creation settings with partial-result reporting.
+- Added native keyframe tools for setting, reading, deleting scalar keys, and clearing native animation.
+- Added native expression tools for setting, reading, and confirmed removal.
+- Added mock and opt-in live tests for Transform Size/Center animation, expression behavior, Saver Clip settings, bad expressions, occupied animation states, and unsupported values.
+- Documented Fusion's BezierSpline and Path keyframe behavior, including the unsafe Python item-deletion path that is intentionally avoided.
 
 ## 0.1.0 - 2026-07-13
 

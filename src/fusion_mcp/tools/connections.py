@@ -21,6 +21,7 @@ from fusion_mcp.safety import composition_edit_scope
 from fusion_mcp.tools.editing import (
     _active_comp,
     _ambiguous_input,
+    _coerce_input_value,
     _edit_success,
     _find_input,
     _find_tool,
@@ -217,7 +218,11 @@ def _created_node_name(tool: Any, fallback: str | None = None) -> str | None:
 
 
 def fusion_create_node(
-    tool_id: str, name: str | None = None, x: float | None = None, y: float | None = None
+    tool_id: str,
+    name: str | None = None,
+    x: float | None = None,
+    y: float | None = None,
+    settings: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     operation = "fusion_create_node"
     comp, error = _active_comp(operation)
@@ -258,9 +263,26 @@ def fusion_create_node(
             suggested_fix="Provide finite x and y numbers or omit x/y.",
         ) | {"requested_state": {"tool_id": tool_id, "x": plain_value(x), "y": plain_value(y)}}
 
+    if settings is not None and not isinstance(settings, dict):
+        return failure(
+            operation=operation,
+            error_code="INVALID_SETTINGS",
+            error_message="settings must be an object mapping input names to values.",
+            likely_cause="The requested settings value was not a dict/object.",
+            suggested_fix="Pass settings like {'Blend': 0.5, 'Center': {'x': 0.5, 'y': 0.5}}.",
+        ) | {"requested_state": {"tool_id": tool_id, "settings": plain_value(settings)}}
+
     previous = {"node_count": len(list_nodes(comp))}
-    requested = {"tool_id": tool_id, "name": name, "x": float(x_value), "y": float(y_value)}
-    defsettings = {"Clip": SAVER_PLACEHOLDER_PATH} if tool_id == "Saver" else None
+    requested = {
+        "tool_id": tool_id,
+        "name": name,
+        "x": float(x_value),
+        "y": float(y_value),
+        "settings": plain_value(settings or {}),
+    }
+    saver_clip = (settings or {}).get("Clip") if tool_id == "Saver" else None
+    defsettings = {"Clip": saver_clip or SAVER_PLACEHOLDER_PATH} if tool_id == "Saver" else None
+    setting_results: list[dict[str, Any]] = []
     try:
         with composition_edit_scope(comp, f"Create {tool_id}"):
             if defsettings:
@@ -271,6 +293,19 @@ def fusion_create_node(
                 raise RuntimeError(f"Fusion returned no tool for AddTool({tool_id!r})")
             if name:
                 safe_call(tool, "SetAttrs", {"TOOLS_Name": name})
+            for input_name, setting_value in (settings or {}).items():
+                if tool_id == "Saver" and input_name == "Clip" and setting_value == defsettings["Clip"]:
+                    setting_results.append(
+                        {
+                            "input": input_name,
+                            "success": True,
+                            "requested_value": plain_value(setting_value),
+                            "confirmed_value": plain_value(safe_call(tool, "GetInput", input_name)),
+                            "applied_during_add_tool": True,
+                        }
+                    )
+                    continue
+                setting_results.append(_apply_creation_setting(tool, input_name, setting_value))
     except Exception as exc:  # noqa: BLE001
         return failure(
             operation=operation,
@@ -281,12 +316,14 @@ def fusion_create_node(
         ) | {"previous_state": previous, "requested_state": requested}
 
     confirmed_name = _created_node_name(tool, name)
+    setting_failures = [item for item in setting_results if not item.get("success")]
     confirmed = {
         "node": inspect_node(comp, _find_tool(comp, confirmed_name or "")[0] or "", tool),
         "node_count": len(list_nodes(comp)),
+        "settings": setting_results,
     }
     warnings = []
-    if tool_id == "Saver":
+    if tool_id == "Saver" and not saver_clip:
         warnings.append(f"Saver was created with placeholder Clip {SAVER_PLACEHOLDER_PATH!r}.")
     response = _edit_success(
         operation=operation,
@@ -300,7 +337,55 @@ def fusion_create_node(
     response["previous_state"] = response.pop("previous_value")
     response["requested_state"] = response.pop("requested_value")
     response["confirmed_state"] = response.pop("confirmed_value")
+    if setting_failures:
+        response["success"] = False
+        response["error_code"] = "CREATE_NODE_PARTIAL_SETTINGS_FAILED"
+        response["error_message"] = "Node was created, but one or more settings failed."
+        response["partial_changes"] = setting_results
+        response["summary"] = f"Created {tool_id} node {confirmed_name}, with setting failures."
     return response
+
+
+def _apply_creation_setting(tool: Any, input_name: str, value: Any) -> dict[str, Any]:
+    input_id, _input_link, input_attrs = _find_input(tool, input_name)
+    if input_attrs.get("ambiguous_matches"):
+        return {
+            "input": input_name,
+            "success": False,
+            "error_code": "AMBIGUOUS_INPUT",
+            "error_message": f"Input {input_name!r} matched more than one input.",
+            "requested_value": plain_value(value),
+        }
+    if not input_id:
+        return {
+            "input": input_name,
+            "success": False,
+            "error_code": "INPUT_NOT_FOUND",
+            "error_message": f"No input named {input_name!r} exists on the created node.",
+            "requested_value": plain_value(value),
+        }
+
+    coerced, reason = _coerce_input_value(input_attrs, value)
+    if reason:
+        return {
+            "input": input_id,
+            "success": False,
+            "error_code": "UNSUPPORTED_INPUT_VALUE",
+            "error_message": reason,
+            "requested_value": plain_value(value),
+            "input_data_type": input_attrs.get("INPS_DataType"),
+        }
+
+    previous = safe_call(tool, "GetInput", input_id)
+    safe_call(tool, "SetInput", input_id, coerced)
+    confirmed = safe_call(tool, "GetInput", input_id)
+    return {
+        "input": input_id,
+        "success": True,
+        "previous_value": plain_value(previous),
+        "requested_value": plain_value(value),
+        "confirmed_value": plain_value(confirmed),
+    }
 
 
 def fusion_get_connections(node_name: str | None = None) -> dict[str, Any]:
