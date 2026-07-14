@@ -1,0 +1,517 @@
+{\rtf1\ansi\ansicpg1252\cocoartf2870
+\cocoatextscaling0\cocoaplatform0{\fonttbl\f0\fswiss\fcharset0 Helvetica;}
+{\colortbl;\red255\green255\blue255;}
+{\*\expandedcolortbl;;}
+\margl1440\margr1440\vieww11520\viewh8400\viewkind0
+\pard\tx720\tx1440\tx2160\tx2880\tx3600\tx4320\tx5040\tx5760\tx6480\tx7200\tx7920\tx8640\pardirnatural\partightenfactor0
+
+\f0\fs24 \cf0 You are acting as a senior Python developer, MCP architect, and experienced Blackmagic Fusion compositing pipeline engineer.\
+\
+Your task is to design and begin building a local MCP server that allows an AI agent to inspect and control Blackmagic Fusion Studio through Fusion\'92s existing Python or Lua scripting API.\
+\
+## Primary goal\
+\
+Create a reliable, modular, and safe **Blackmagic Fusion Studio MCP server** focused on real-world VFX and motion-design workflows.\
+\
+The MCP should allow an AI assistant to:\
+\
+- Connect to a currently running instance of standalone Fusion Studio\
+- Detect the active composition\
+- Inspect the composition and existing node graph\
+- Create, rename, position, connect, and delete nodes\
+- Read and update node parameters\
+- Import footage and image sequences\
+- Create Loader and Saver nodes\
+- Save and version compositions\
+- Trigger renders\
+- Build reusable node-tree templates\
+- Return structured information about the current composition to the AI agent\
+\
+This project is for **standalone Blackmagic Fusion Studio first**, not only the Fusion page inside DaVinci Resolve. Resolve support may be added later as an optional compatibility layer.\
+\
+## Important working rules\
+\
+1. Do not assume Fusion API methods exist. Verify them against:\
+   - The locally installed Fusion scripting documentation\
+   - Fusion\'92s Script, Modules, and Examples directories\
+   - Available Python and Lua console behavior\
+   - Existing working scripts found locally\
+   - Official Blackmagic documentation when available\
+\
+2. Test API assumptions with small, isolated scripts before building them into the MCP server.\
+\
+3. Never make destructive changes to an existing composition without an explicit tool call requesting that action.\
+\
+4. Before large graph changes:\
+   - Lock the composition when appropriate\
+   - Start an undo group\
+   - Perform the changes\
+   - End the undo group\
+   - Unlock the composition\
+   - Report exactly what changed\
+\
+5. Add a dry-run or preview mechanism for operations that create, delete, replace, or reconnect many nodes.\
+\
+6. Prefer stable, simple functionality over exposing every possible Fusion feature.\
+\
+7. Keep the project understandable for a non-programmer. Include clear setup, launch, testing, and troubleshooting instructions.\
+\
+## First task: inspect the environment\
+\
+Before writing the full implementation, inspect the computer and report:\
+\
+- Operating system\
+- Installed Fusion Studio version\
+- Fusion installation directory\
+- Available Fusion scripting documentation\
+- Available Python modules and scripting libraries\
+- Fusion Python compatibility and required Python version\
+- Whether `DaVinciResolveScript`, `fusionscript`, or another module is available\
+- The correct method for connecting to a running standalone Fusion instance\
+- Fusion script directories for user and system scripts\
+- Whether Fusion can run external Python scripts successfully\
+- Whether an MCP Python SDK is already installed\
+- Whether an existing project or repository has already been created for this MCP\
+\
+Do not modify system-level files during this discovery phase.\
+\
+## Architecture\
+\
+Use a structure similar to:\
+\
+fusion-studio-mcp/\
+\uc0\u9500 \u9472 \u9472  README.md\
+\uc0\u9500 \u9472 \u9472  pyproject.toml\
+\uc0\u9500 \u9472 \u9472  requirements.txt\
+\uc0\u9500 \u9472 \u9472  .env.example\
+\uc0\u9500 \u9472 \u9472  src/\
+\uc0\u9474    \u9492 \u9472 \u9472  fusion_mcp/\
+\uc0\u9474        \u9500 \u9472 \u9472  __init__.py\
+\uc0\u9474        \u9500 \u9472 \u9472  server.py\
+\uc0\u9474        \u9500 \u9472 \u9472  fusion_connection.py\
+\uc0\u9474        \u9500 \u9472 \u9472  composition.py\
+\uc0\u9474        \u9500 \u9472 \u9472  graph.py\
+\uc0\u9474        \u9500 \u9472 \u9472  tools/\
+\uc0\u9474        \u9474    \u9500 \u9472 \u9472  inspection.py\
+\uc0\u9474        \u9474    \u9500 \u9472 \u9472  nodes.py\
+\uc0\u9474        \u9474    \u9500 \u9472 \u9472  connections.py\
+\uc0\u9474        \u9474    \u9500 \u9472 \u9472  parameters.py\
+\uc0\u9474        \u9474    \u9500 \u9472 \u9472  media.py\
+\uc0\u9474        \u9474    \u9500 \u9472 \u9472  compositions.py\
+\uc0\u9474        \u9474    \u9500 \u9472 \u9472  rendering.py\
+\uc0\u9474        \u9474    \u9492 \u9472 \u9472  templates.py\
+\uc0\u9474        \u9500 \u9472 \u9472  schemas/\
+\uc0\u9474        \u9500 \u9472 \u9472  safety.py\
+\uc0\u9474        \u9500 \u9472 \u9472  logging_config.py\
+\uc0\u9474        \u9492 \u9472 \u9472  errors.py\
+\uc0\u9500 \u9472 \u9472  scripts/\
+\uc0\u9474    \u9500 \u9472 \u9472  test_fusion_connection.py\
+\uc0\u9474    \u9500 \u9472 \u9472  inspect_current_comp.py\
+\uc0\u9474    \u9492 \u9472 \u9472  create_test_graph.py\
+\uc0\u9500 \u9472 \u9472  tests/\
+\uc0\u9492 \u9472 \u9472  examples/\
+\
+Adjust the structure when there is a technically better reason, but explain any major changes.\
+\
+## Phase 1: connection proof of concept\
+\
+First create a minimal script that:\
+\
+1. Connects to a running instance of standalone Fusion Studio.\
+2. Gets the current composition.\
+3. Prints:\
+   - Composition name\
+   - File path\
+   - Frame range\
+   - Current frame\
+   - Render dimensions\
+   - Frame rate\
+   - All existing tools/nodes\
+4. Handles these conditions cleanly:\
+   - Fusion is not running\
+   - No composition is open\
+   - The scripting module cannot be found\
+   - The installed Python version is incompatible\
+\
+Do not proceed to the full MCP until this connection test works.\
+\
+## Phase 2: read-only MCP tools\
+\
+Implement read-only tools first.\
+\
+Suggested tools:\
+\
+### fusion_get_status\
+\
+Return:\
+\
+- Fusion connection state\
+- Fusion version\
+- Active composition\
+- Composition path\
+- Current time\
+- Frame range\
+- Resolution\
+- Frame rate\
+\
+### fusion_list_nodes\
+\
+Return all nodes with:\
+\
+- Internal ID\
+- Name\
+- Tool type\
+- Flow position\
+- Selected state\
+- Enabled or bypassed state\
+\
+Allow optional filtering by:\
+\
+- Name\
+- Tool type\
+- Selection\
+- Upstream/downstream relationship\
+\
+### fusion_get_node\
+\
+Return detailed information about one node:\
+\
+- Name\
+- Tool type\
+- Inputs\
+- Current parameter values\
+- Connected inputs\
+- Outputs\
+- Keyframed parameters\
+- Expressions\
+- Modifiers\
+\
+### fusion_get_connections\
+\
+Return a structured representation of the node graph suitable for an AI agent to understand.\
+\
+### fusion_get_selected_nodes\
+\
+Return all currently selected tools.\
+\
+### fusion_get_comp_attributes\
+\
+Return the composition\'92s available attributes and settings.\
+\
+## Phase 3: controlled editing tools\
+\
+After the read-only tools work, add:\
+\
+### fusion_create_node\
+\
+Arguments should include:\
+\
+- Tool type\
+- Optional node name\
+- X and Y flow position\
+- Optional initial parameter values\
+\
+Return the actual created node name and attributes.\
+\
+### fusion_rename_node\
+\
+Rename a node safely and report name collisions.\
+\
+### fusion_set_parameter\
+\
+Arguments:\
+\
+- Node\
+- Parameter\
+- Value\
+- Optional frame/time\
+- Optional expression\
+- Optional keyframe operation\
+\
+Validate the parameter and value type before applying it.\
+\
+### fusion_connect_nodes\
+\
+Arguments:\
+\
+- Source node\
+- Source output\
+- Destination node\
+- Destination input\
+\
+Verify that the requested connection is valid.\
+\
+### fusion_disconnect_input\
+\
+Disconnect a specific node input without deleting either node.\
+\
+### fusion_delete_node\
+\
+Require explicit confirmation or a force flag.\
+\
+### fusion_set_node_position\
+\
+Move a node in the Flow view.\
+\
+### fusion_select_nodes\
+\
+Select or deselect nodes by name or filter.\
+\
+## Phase 4: composition and media tools\
+\
+Add:\
+\
+- fusion_open_comp\
+- fusion_save_comp\
+- fusion_save_comp_as\
+- fusion_increment_comp_version\
+- fusion_get_comp_path\
+- fusion_add_loader\
+- fusion_add_saver\
+- fusion_replace_loader_media\
+- fusion_reload_loader\
+- fusion_set_render_range\
+- fusion_render_saver\
+- fusion_render_all_savers\
+\
+For image sequences, correctly detect and preserve sequence numbering.\
+\
+Do not overwrite existing compositions or renders unless explicitly instructed.\
+\
+## Phase 5: workflow templates\
+\
+Once basic node operations are stable, add higher-level tools that create complete node setups.\
+\
+Initial templates should include:\
+\
+### Basic CG integration\
+\
+Create an organized tree containing placeholders for:\
+\
+- Live-action plate\
+- CG beauty\
+- Shadow\
+- Reflection\
+- Ambient occlusion\
+- Cryptomatte\
+- Color correction\
+- Grain\
+- Final output\
+- Saver\
+\
+### Multilayer EXR setup\
+\
+- Load a multilayer EXR\
+- Detect available channels or layers\
+- Create nodes needed to separate or access selected passes\
+- Arrange the graph clearly\
+- Label the nodes\
+\
+### Basic keying setup\
+\
+Create:\
+\
+- Loader\
+- Clean Plate placeholder\
+- DeltaKeyer or selected keyer\
+- Matte Control\
+- Despill/color correction\
+- Background input\
+- Merge\
+- Viewer-ready output\
+\
+### Tracking setup\
+\
+Create organized starting trees for:\
+\
+- Point Tracker\
+- Planar Tracker\
+- Camera Tracker\
+\
+Initially create and configure the nodes only. Do not automatically start a tracking operation until the scripting API behavior is verified.\
+\
+### C4D render integration\
+\
+Create placeholders for:\
+\
+- Live-action plate\
+- C4D beauty\
+- Shadow\
+- Reflection\
+- Matte\
+- Depth\
+- Motion vectors\
+- Color match\
+- Lens effects\
+- Grain\
+- Saver\
+\
+## Safety system\
+\
+Every write operation should support as many of these as technically practical:\
+\
+- Dry run\
+- Undo group\
+- Validation before execution\
+- Clear error messages\
+- Node-name collision handling\
+- Composition lock/unlock\
+- Operation logging\
+- Summary of changes\
+- Protection against overwriting files\
+- Optional automatic backup before major changes\
+\
+Create a shared execution wrapper so safety behavior is consistent across all tools.\
+\
+## Node identification\
+\
+Do not rely only on visible node names because users can rename nodes.\
+\
+Develop a reliable node-resolution strategy using available Fusion identifiers and return both:\
+\
+- Human-readable node name\
+- Stable or best-available internal identifier\
+\
+If Fusion does not provide a persistent unique node ID, document that limitation and implement the safest fallback.\
+\
+## MCP responses\
+\
+Return structured JSON-like responses, not only prose.\
+\
+A typical successful response should contain:\
+\
+- success\
+- operation\
+- composition\
+- affected_nodes\
+- created_nodes\
+- modified_parameters\
+- previous_values when available\
+- warnings\
+- errors\
+- undo_available\
+- summary\
+\
+A failure should include:\
+\
+- success: false\
+- error_code\
+- error_message\
+- likely_cause\
+- suggested_fix\
+- partial_changes\
+\
+## Logging\
+\
+Create useful local logs containing:\
+\
+- Timestamp\
+- Requested MCP tool\
+- Sanitized arguments\
+- Active composition\
+- Fusion response\
+- Nodes changed\
+- Errors\
+- Execution duration\
+\
+Do not log sensitive environment values or complete file contents unnecessarily.\
+\
+## Testing strategy\
+\
+Create:\
+\
+1. Unit tests for schema validation and utility functions.\
+2. Mocked tests for Fusion API wrappers where possible.\
+3. Manual integration tests that run against Fusion Studio.\
+4. A disposable test composition workflow.\
+5. A smoke test that:\
+   - Connects to Fusion\
+   - Creates a Background node\
+   - Creates a Blur node\
+   - Connects them\
+   - Sets the Blur size\
+   - Renames the nodes\
+   - Saves a test composition\
+   - Verifies the resulting graph\
+\
+Never run integration tests against an important production composition.\
+\
+## Documentation\
+\
+Write a README intended for someone with little coding experience.\
+\
+It must include:\
+\
+- What the MCP does\
+- Current limitations\
+- Supported Fusion versions\
+- Required Python version\
+- Installation\
+- Fusion scripting setup\
+- How to start Fusion\
+- How to launch the MCP server\
+- How to connect OpenClaw or another MCP client\
+- Example tool calls\
+- Troubleshooting\
+- How to completely uninstall or disable it\
+- Safety precautions for production work\
+\
+Also maintain:\
+\
+- CHANGELOG.md\
+- ROADMAP.md\
+- FUSION_API_NOTES.md\
+- TESTING.md\
+\
+## Development order\
+\
+Follow this exact priority unless technical discoveries require a change:\
+\
+1. Environment discovery\
+2. Standalone Fusion connection test\
+3. Read-only composition inspection\
+4. Minimal MCP server\
+5. Node creation\
+6. Parameter editing\
+7. Node connections\
+8. Saving and versioning\
+9. Loader and Saver management\
+10. Rendering\
+11. Workflow templates\
+12. Advanced tracking or 3D features\
+\
+Do not begin with advanced tracking, optical flow, camera solving, keying automation, or AI image analysis.\
+\
+## Deliverables for the first milestone\
+\
+The first milestone is complete when the following work:\
+\
+- OpenClaw can connect to the MCP server\
+- The MCP can connect to standalone Fusion Studio\
+- It can report the current composition\
+- It can list all nodes\
+- It can inspect a selected node\
+- It can create a Background node\
+- It can create a Blur node\
+- It can connect the Background to the Blur\
+- It can set the Blur amount\
+- It can arrange the nodes in the Flow\
+- It can save a new test composition\
+- It can return a structured summary of all changes\
+\
+## Start now\
+\
+Begin by inspecting the local machine and repository.\
+\
+Then provide:\
+\
+1. A concise discovery report\
+2. The proposed implementation plan\
+3. Technical risks or Fusion API limitations discovered\
+4. The exact files you intend to create\
+5. The minimal connection test\
+6. Instructions for running that test\
+\
+After the connection test is verified, continue into the read-only MCP implementation.\
+\
+Make reasonable technical decisions independently. Do not repeatedly request confirmation for ordinary implementation choices. Stop and report before performing destructive actions, modifying system-wide configuration, installing unknown binaries, overwriting existing work, or changing a production Fusion composition.}

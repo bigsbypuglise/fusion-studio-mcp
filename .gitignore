@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.DS_Store
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+logs/*.log
+.env
+docs/Fusion_8_Script_Manual.txt
+deliverables/test-renders/
+examples/*.comp
