@@ -1,8 +1,17 @@
 # Changelog
 
+## Unreleased - 2026-07-15
+
+- Added a prominent Claude Desktop macOS installation path for artists and non-developers.
+- Added `docs/INSTALL_CLAUDE_DESKTOP_MACOS.md` with the two-copy-pastes, one-restart setup flow.
+- Documented that the public novice installer tracks latest public `main`, with a tagged-release
+  alternative for users who prefer pinned stable installs.
+- Documented that the Claude Desktop config updater preserves existing MCP servers and stops on
+  invalid existing JSON instead of overwriting it.
+
 ## 0.1.1 - 2026-07-14
 
-- Bumped package metadata to `0.1.1` for the private clean-machine acceptance patch release.
+- Bumped package metadata to `0.1.1` for the clean-machine acceptance patch release.
 - Added `v0.1.1` release notes documenting live macOS clean-machine validation, Fusion Studio
   21.0.2 graph/editing/animation/export/rebuild/render validation, Windows live-validation status,
   and stdio server launch behavior.

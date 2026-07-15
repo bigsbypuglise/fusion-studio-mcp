@@ -28,12 +28,42 @@ This project starts conservatively: prove the Fusion connection first, then expo
   `/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries`
 - Python MCP SDK for server mode
 
-## Installation
+## Install with Claude Desktop on macOS
+
+Recommended for artists and non-developers: [Install Fusion Studio MCP - Claude Desktop
+(macOS)](docs/INSTALL_CLAUDE_DESKTOP_MACOS.md).
+
+This is the public, two-copy-paste setup path for standalone Fusion Studio and Claude Desktop on
+macOS. It installs from the public GitHub repository:
+<https://github.com/bigsbypuglise/fusion-studio-mcp>
+
+Use this path if you want Claude Desktop to inspect a Fusion comp, list nodes, and build guarded
+node trees without doing a developer setup.
+
+Quick version:
+
+1. Open Fusion Studio 21 and open or create a comp.
+2. Run the install paste from the Claude Desktop macOS guide.
+3. Run the Claude config paste from the guide.
+4. Fully quit Claude Desktop with Command-Q, reopen it, and ask Claude to check the Fusion
+   connection.
+
+Notes:
+
+- Fusion Studio 21 is recommended; Fusion Studio 20 may work.
+- This currently targets standalone Fusion Studio, not DaVinci Resolve.
+- Fusion Studio must be running with an active composition open.
+- The first Claude tool call may ask for permission.
+- The default novice installer tracks the latest public `main` branch so re-running paste #1 updates
+  the local install. Users who prefer a pinned stable release can use the tagged-release option in
+  the guide.
+
+## Advanced Installation
 
 The macOS workflow below has been live-tested with Fusion Studio 21.0.2. The Windows workflow is
 documented for equivalent Fusion Studio installs, but still needs clean-machine validation on Windows.
 
-### macOS
+### macOS Developer Setup
 
 Supported live-tested environment:
 
@@ -100,7 +130,7 @@ macOS troubleshooting:
 - macOS may show security prompts the first time tools communicate with another app. Allow Fusion and the terminal/MCP client to communicate locally.
 - Use unique absolute output folders for Saver renders to avoid overwrite protection and Fusion filename edge cases.
 
-### Windows
+### Windows Developer Setup
 
 Documented target environment:
 

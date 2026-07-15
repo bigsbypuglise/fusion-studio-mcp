@@ -1,9 +1,12 @@
 # Release Notes
 
+Public Claude Desktop macOS install guide:
+[docs/INSTALL_CLAUDE_DESKTOP_MACOS.md](docs/INSTALL_CLAUDE_DESKTOP_MACOS.md).
+
 ## v0.1.1 - Clean-Machine Acceptance Patch
 
-Fusion Studio MCP `v0.1.1` is a private patch release for the clean-machine acceptance pass and
-launch documentation clarifications. It does not add new MCP features.
+Fusion Studio MCP `v0.1.1` is a patch release for the clean-machine acceptance pass and launch
+documentation clarifications. It does not add new MCP features.
 
 ### Validation
 
