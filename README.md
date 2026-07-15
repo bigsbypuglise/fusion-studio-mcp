@@ -51,14 +51,14 @@ brew install python@3.11
 Create and install the local environment:
 
 ```bash
-cd /Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP
+cd /path/to/fusion-studio-mcp
 PYTHON_BIN=/opt/homebrew/bin/python3.11 scripts/setup_local.sh
 ```
 
 Or do it manually:
 
 ```bash
-cd /Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP
+cd /path/to/fusion-studio-mcp
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
@@ -79,10 +79,10 @@ macOS MCP client example:
 {
   "mcpServers": {
     "fusion-studio": {
-      "command": "/Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP/.venv/bin/python",
+      "command": "/path/to/fusion-studio-mcp/.venv/bin/python",
       "args": ["-m", "fusion_mcp.server"],
       "env": {
-        "PYTHONPATH": "/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:/Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP/src"
+        "PYTHONPATH": "/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:/path/to/fusion-studio-mcp/src"
       }
     }
   }
@@ -178,7 +178,7 @@ Windows troubleshooting:
 3. Run:
 
 ```bash
-cd /Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP
+cd /path/to/fusion-studio-mcp
 PYTHONPATH="/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:src" .venv/bin/python scripts/test_fusion_connection.py
 ```
 
@@ -189,7 +189,7 @@ The script prints structured JSON. If Fusion is closed, it should return `succes
 Run all read-only tool functions without starting an MCP client:
 
 ```bash
-cd /Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP
+cd /path/to/fusion-studio-mcp
 PYTHONPATH="/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:src" .venv/bin/python scripts/inspect_read_only.py
 ```
 
@@ -215,7 +215,7 @@ Node list entries include:
 After setup, run:
 
 ```bash
-cd /Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP
+cd /path/to/fusion-studio-mcp
 PYTHONPATH="/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:src" .venv/bin/python -m fusion_mcp.server
 ```
 
@@ -543,7 +543,7 @@ the current frame.
 Run unit tests and lint:
 
 ```bash
-cd /Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP
+cd /path/to/fusion-studio-mcp
 .venv/bin/python -m pytest
 .venv/bin/python -m ruff check src tests scripts
 ```

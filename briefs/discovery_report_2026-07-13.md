@@ -14,7 +14,7 @@ The current blocker for live composition inspection is not the scripting bridge.
 - Fusion scripting library: `/Applications/Blackmagic Fusion 20/Fusion.app/Contents/Libraries/fusionscript.so`
 - Fusion script interpreter: `/Applications/Blackmagic Fusion 20/Fusion.app/Contents/Libraries/fuscript`
 - Python: 3.14.3
-- Default Python executable: `/Library/Frameworks/Python.framework/Versions/3.14/bin/python3`
+- Default Python executable: `python3`
 - MCP SDK installed in default Python: no
 - `DaVinciResolveScript` importable in default Python: no
 - `fusionscript` importable without `PYTHONPATH`: no
@@ -23,7 +23,7 @@ The current blocker for live composition inspection is not the scripting bridge.
 ## Fusion Paths
 
 - System scripts: `/Library/Application Support/Blackmagic Design/Fusion/Scripts`
-- User scripts: `/Users/bigsby/Library/Application Support/Blackmagic Design/Fusion/Scripts`
+- User scripts: `~/Library/Application Support/Blackmagic Design/Fusion/Scripts`
 - Bundled scripts: `/Applications/Blackmagic Fusion 20/Fusion.app/Contents/Resources/Fusion/Scripts`
 - Manual PDF: `/Applications/Blackmagic Fusion 20/Developer/Fusion 8 Script Manual.pdf`
 - Local extracted text reference: `docs/Fusion_8_Script_Manual.txt` ignored by git to avoid publishing vendor docs
@@ -80,4 +80,3 @@ Suggested next step: create or open a disposable composition in standalone Fusio
 - `scripts/test_fusion_connection.py`
 - `src/fusion_mcp/*`
 - `tests/test_errors.py`
-

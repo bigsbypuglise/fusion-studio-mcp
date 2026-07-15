@@ -30,7 +30,7 @@ Current unit coverage includes:
 Use a disposable Fusion composition.
 
 ```bash
-cd /Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP
+cd /path/to/fusion-studio-mcp
 PYTHONPATH="/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:src" .venv/bin/python scripts/test_fusion_connection.py
 PYTHONPATH="/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:src" .venv/bin/python scripts/inspect_read_only.py
 ```
@@ -75,7 +75,7 @@ explicit placeholder `Clip` setting.
 Live pytest coverage is opt-in because it modifies the active Fusion composition:
 
 ```bash
-cd /Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP
+cd /path/to/fusion-studio-mcp
 RUN_FUSION_LIVE_TESTS=1 PYTHONPATH="/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:src" .venv/bin/python -m pytest tests/test_live_editing.py -q
 ```
 
@@ -96,7 +96,7 @@ Confirmed live edit behavior:
 Run:
 
 ```bash
-cd /Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP
+cd /path/to/fusion-studio-mcp
 RUN_FUSION_LIVE_TESTS=1 PYTHONPATH="/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:src" .venv/bin/python -m pytest tests/test_live_connections.py -q
 ```
 
@@ -121,7 +121,7 @@ Confirmed live connection and creation behavior:
 Run:
 
 ```bash
-cd /Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP
+cd /path/to/fusion-studio-mcp
 RUN_FUSION_LIVE_TESTS=1 PYTHONPATH="/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:src" .venv/bin/python -m pytest tests/test_live_animation.py -q
 ```
 
@@ -145,7 +145,7 @@ Confirmed live animation behavior:
 Run:
 
 ```bash
-cd /Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP
+cd /path/to/fusion-studio-mcp
 RUN_FUSION_LIVE_TESTS=1 PYTHONPATH="/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:src" .venv/bin/python -m pytest tests/test_live_batch_composition.py -q
 ```
 
@@ -163,7 +163,7 @@ Confirmed live batch behavior:
 Run:
 
 ```bash
-cd /Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP
+cd /path/to/fusion-studio-mcp
 RUN_FUSION_LIVE_TESTS=1 PYTHONPATH="/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:src" .venv/bin/python -m pytest tests/test_live_render_release.py -q
 ```
 
@@ -189,7 +189,7 @@ Fusion 21.0.2 than per-run folders.
 To verify installation from scratch:
 
 ```bash
-cd /Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP
+cd /path/to/fusion-studio-mcp
 PYTHON_BIN=/opt/homebrew/bin/python3.11 VENV_DIR=/tmp/fusionmcp_fresh_venv scripts/setup_local.sh
 /tmp/fusionmcp_fresh_venv/bin/python -m pytest -q
 /tmp/fusionmcp_fresh_venv/bin/python -m ruff check src tests scripts

@@ -181,13 +181,13 @@ Live animation-test findings:
 - Fusion script interpreter found at:
   `/Applications/Blackmagic Fusion 20/Fusion.app/Contents/Libraries/fuscript`
 - User Fusion script directories found under:
-  `/Users/bigsby/Library/Application Support/Blackmagic Design/Fusion/Scripts`
+  `~/Library/Application Support/Blackmagic Design/Fusion/Scripts`
 - System Fusion script directories found under:
   `/Library/Application Support/Blackmagic Design/Fusion/Scripts`
 
 ## Python / Module Findings
 
-- Default `python3`: 3.14.3 at `/Library/Frameworks/Python.framework/Versions/3.14/bin/python3`.
+- Default `python3`: 3.14.3 in the live discovery environment.
 - Default Python could not import `mcp`, `DaVinciResolveScript`, or `fusionscript` without extra paths.
 - With `PYTHONPATH=/Applications/Blackmagic Fusion 20/Fusion.app/Contents/Libraries`, Python 3.14.3 successfully imports `fusionscript`.
 - `fusionscript.so` is a universal binary with `x86_64` and `arm64` architectures.
