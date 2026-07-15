@@ -75,6 +75,7 @@ class FakeTool:
             "2": "Gaussian",
         }
         self._values: dict[str, Any] = {"Blend": 1.0, "Clip": "", "Filter": "Box"}
+        self.set_input_calls: list[tuple[str, Any]] = []
 
     def GetAttrs(self, attr_name: str | None = None) -> Any:
         if attr_name:
@@ -94,6 +95,7 @@ class FakeTool:
         return self._values.get(input_id)
 
     def SetInput(self, input_id: str, value: Any) -> None:
+        self.set_input_calls.append((input_id, value))
         self._values[input_id] = value
 
     def Delete(self) -> None:

@@ -135,7 +135,8 @@ Live animation-test findings:
 - `composition.Render({"Start": 1, "End": 1, "HiQ": true, "MotionBlur": true, "Proxy": false, "Force": true})` returns `True`.
 - Fusion exposes render status attrs including `COMPB_Rendering`, `COMPN_LastFrameRendered`, `COMPN_LastFrameTime`, `COMPN_AverageFrameTime`, and `COMPN_TimeRemaining`.
 - Raw `comp.Render(...)` immediately after `fusion_set_saver_settings` has live-written EXR files such as `/tmp/fusionmcp_variant_dict_caps0001.exr`.
-- The guarded `fusion_render` wrapper can currently hit `RENDER_OUTPUT_MISSING`: Fusion reports render completion, but no expected target Saver file appears after the wrapper's preflight reads. This remains a release blocker.
+- The guarded `fusion_render` wrapper can currently hit `RENDER_OUTPUT_MISSING`: Fusion reports render completion, but no expected target Saver file appears. Fresh isolation showed `AddTool("Saver", {"Clip": path}, ...)` and some direct Saver filename writes can block the bridge, and string `SetInput("Clip", path)` can save a readable but zero-span internal `Clip` object (`Length = 0`, `GlobalStart/GlobalEnd = -2000000000`) that renders no files.
+- `fusion_render` no longer refreshes Saver `Clip` immediately before `comp.Render(...)`; validation and render preflight are side-effect-free with respect to Saver filename state.
 - Render validation avoids `Output.GetValue()` and does not intentionally render.
 - Direct Saver input connection validation uses `Saver.Input.GetConnectedOutput()` to avoid broad graph inspection before render.
 - `fusion_export_graph_tool` exports `fusionmcp.graph.v1` with exact tool IDs, exact input IDs, FlowView positions, Image connections, safe scalar/string/FuID/Clip settings, and native keyframes where safely readable.
@@ -146,7 +147,7 @@ Live animation-test findings:
 - Connection editing currently supports Image flow sockets only.
 - There is not yet a tool to create or edit modifier/expression links.
 - There is not yet a tool to set a Background corner color as one grouped RGB/RGBA value; use scalar channel inputs for now.
-- `Saver` creation uses `/tmp/fusionmcp_saver_placeholder.exr` only when no `settings.Clip` is supplied.
+- `Saver` creation/Clip assignment remains the render release blocker in standalone Fusion 21.0.2; callers should treat readable `Clip` strings as insufficient proof that Saver output will be written until the internal Clip span is validated.
 - `MediaOut` remains Resolve-specific for this project.
 - Single-key deletion is supported for scalar BezierSpline animation; Point Path single-key deletion remains unsupported.
 - Keyframe/expression setters support `replace=true`, but arbitrary modifier replacement remains unsupported.

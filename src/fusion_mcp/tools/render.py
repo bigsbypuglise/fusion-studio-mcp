@@ -177,7 +177,7 @@ def fusion_render(
     frame_error, start, end = _requested_range(operation, comp, start_frame, end_frame)
     if frame_error:
         return frame_error
-    target_clip = _clip_for_saver(comp, saver_node) if saver_node else None
+    saver_state_before = _saver_render_state(comp, saver_node)
 
     validation = fusion_validate_render(saver_node)
     if not validation.get("success"):
@@ -202,14 +202,9 @@ def fusion_render(
     previous = composition_summary(comp)
     requested = {"start_frame": start, "end_frame": end, "saver_node": saver_node, "confirm": confirm}
     try:
-        if saver_node and target_clip:
-            refresh = fusion_set_saver_settings(saver_node, {"Clip": target_clip})
-            if not refresh.get("success"):
-                raise RuntimeError(f"Saver Clip refresh failed: {refresh.get('error_message')}")
         if saver_node:
             _internal_id, target_tool = _find_tool(comp, saver_node)
             if target_tool:
-                _guarded_refresh_saver_clip(comp, target_tool, target_clip)
                 safe_call(comp, "SetActiveTool", target_tool)
         result = _call_render(comp, start, end)
         if result is False:
@@ -237,8 +232,8 @@ def fusion_render(
             operation=operation,
             error_code="RENDER_OUTPUT_MISSING",
             error_message="Fusion reported render completion but no expected output files were found.",
-            likely_cause="The Saver path was not fully accepted, the Saver was disabled, or Fusion skipped file output.",
-            suggested_fix="Refresh Saver Clip with fusion_set_saver_settings_tool, validate, and retry.",
+            likely_cause="The Saver Clip may be readable as text while its internal Clip object has an empty frame span, or Fusion skipped Saver file output.",
+            suggested_fix="Inspect the Saver Clip state in the saved .comp; avoid rewriting Clip immediately before render.",
         ) | {
             "previous_state": previous,
             "requested_state": requested,
@@ -246,6 +241,8 @@ def fusion_render(
                 "render_status": fusion_get_render_status(),
                 "wait_state": wait_state,
                 "retry_state": retry_state,
+                "saver_state_before": saver_state_before,
+                "saver_state_after": _saver_render_state(comp, saver_node),
             },
         }
     return {
@@ -258,6 +255,8 @@ def fusion_render(
             "render_status": fusion_get_render_status(),
             "wait_state": wait_state,
             "retry_state": retry_state,
+            "saver_state_before": saver_state_before,
+            "saver_state_after": _saver_render_state(comp, saver_node),
             "generated_outputs": generated,
         },
         "warnings": [],
@@ -466,7 +465,6 @@ def _retry_missing_output(comp: Any, start: float, end: float, saver_node: str |
     if saver_node:
         _internal_id, target_tool = _find_tool(comp, saver_node)
         if target_tool:
-            _guarded_refresh_saver_clip(comp, target_tool, _clip_for_saver(comp, saver_node))
             safe_call(comp, "SetActiveTool", target_tool)
     result = _call_render(comp, start, end)
     wait_state = _wait_for_render(comp)
@@ -487,10 +485,24 @@ def _clip_for_saver(comp: Any, saver_node: str | None) -> str | None:
     return clip if isinstance(clip, str) and clip else None
 
 
-def _guarded_refresh_saver_clip(comp: Any, target_tool: Any, clip: str | None) -> None:
-    if isinstance(clip, str) and clip:
-        with composition_edit_scope(comp, "Refresh Saver Clip"):
-            safe_call(target_tool, "SetInput", "Clip", clip)
+def _saver_render_state(comp: Any, saver_node: str | None) -> dict[str, Any]:
+    targets = _target_savers(comp, saver_node)
+    if isinstance(targets, dict):
+        return {"available": False, "error": targets}
+    savers = []
+    for name, tool in targets:
+        _input_id, input_link, _input_attrs = _find_input(tool, "Input")
+        connected_output = safe_call(input_link, "GetConnectedOutput") if input_link else None
+        savers.append(
+            {
+                "node_name": name,
+                "clip": plain_value(safe_call(tool, "GetInput", "Clip")),
+                "pass_through": bool(safe_call(tool, "GetAttrs", "TOOLB_PassThrough")),
+                "disabled": bool(safe_call(tool, "GetAttrs", "TOOLB_Locked")),
+                "input_connected": bool(connected_output),
+            }
+        )
+    return {"available": True, "savers": savers}
 
 
 def _wait_for_render(comp: Any, timeout_seconds: float = 120.0, poll_seconds: float = 0.25) -> dict[str, Any]:

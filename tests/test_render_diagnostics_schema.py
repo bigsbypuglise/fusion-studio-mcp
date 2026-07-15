@@ -71,6 +71,8 @@ def test_saver_settings_validate_and_render_confirm(monkeypatch, tmp_path) -> No
     settings = render.fusion_get_saver_settings("RenderSaver")
     validation = render.fusion_validate_render("RenderSaver")
     no_confirm = render.fusion_render(1, 2, "RenderSaver")
+    saver = next(iter(comp.GetToolList(False, "Saver").values()))
+    saver.set_input_calls.clear()
     rendered = render.fusion_render(1, 2, "RenderSaver", confirm=True)
 
     assert settings["success"] is True
@@ -79,6 +81,7 @@ def test_saver_settings_validate_and_render_confirm(monkeypatch, tmp_path) -> No
     assert no_confirm["success"] is False
     assert no_confirm["error_code"] == "RENDER_CONFIRMATION_REQUIRED"
     assert rendered["success"] is True
+    assert saver.set_input_calls == []
     assert comp.render_calls
 
 

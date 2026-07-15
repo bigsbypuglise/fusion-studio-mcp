@@ -60,7 +60,7 @@ def test_live_render_validation_export_and_rebuild() -> None:
 
     rendered = fusion_render(1, 1, saver, confirm=True)
     if not rendered["success"] and rendered.get("error_code") == "RENDER_OUTPUT_MISSING":
-        pytest.xfail("Fusion reports render completion but skips Saver output after wrapper preflight; release blocker.")
+        pytest.xfail("Fusion reports render completion but skips Saver output; saved .comp shows string-set Saver Clip can have an empty internal frame span.")
     assert rendered["success"] is True
     assert rendered["confirmed_state"]["generated_outputs"]
     assert any(Path(path).exists() for path in rendered["confirmed_state"]["generated_outputs"])

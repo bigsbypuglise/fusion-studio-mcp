@@ -169,8 +169,8 @@ RUN_FUSION_LIVE_TESTS=1 PYTHONPATH="/Applications/Blackmagic Fusion 21/Fusion.ap
 
 Current live status:
 
-- Graph building, Saver Clip refresh, render validation, missing-folder validation, overwrite protection, invalid-range protection, disconnected-Saver validation, abort confirmation, graph export, graph request dry-run validation, and graph rebuild coverage are present.
-- The live render assertion is currently marked `xfail`: Fusion reports render completion through the wrapper but can skip writing the target Saver output after preflight reads. Raw `comp.Render(...)` after `fusion_set_saver_settings` can write `/tmp/*.exr`, so this is a release blocker in the wrapper path rather than proof that Fusion cannot render.
+- Graph building, Saver Clip setting, render validation, missing-folder validation, overwrite protection, invalid-range protection, disconnected-Saver validation, abort confirmation, graph export, graph request dry-run validation, and graph rebuild coverage are present.
+- The live render assertion is currently marked `xfail`: Fusion reports render completion and `COMPN_LastFrameRendered`, but can skip writing the target Saver output. The current isolation shows a string-set Saver `Clip` can save as an internal zero-span `Clip` object (`Length = 0`, `GlobalStart/GlobalEnd = -2000000000`). `fusion_render` no longer rewrites `Clip` before render; the remaining blocker is finding a non-interactive way to create/refresh a fully ranged Saver Clip object.
 
 ## Production Safety
 

@@ -35,6 +35,7 @@
 - Added render safety checks for confirmation, frame range, Saver path, supported extensions, missing output directories, overwrite risk, missing Saver nodes, and disconnected Saver image flow.
 - Added mocked tests for render controls, diagnostics, graph export, graph dry-run validation, and catalog/schema metadata.
 - Added live render-release coverage as an expected failure documenting the current blocker: Fusion reports render completion through the wrapper but can skip writing the target Saver output after preflight reads.
+- Isolated the render-output blocker further: fresh Saver filename assignment can create a readable but zero-span internal `Clip` object, and refreshing `Clip` immediately before render is unsafe. `fusion_render` no longer mutates Saver `Clip` before rendering and now reports Saver state before/after missing-output failures.
 
 ## 0.1.0 - 2026-07-13
 

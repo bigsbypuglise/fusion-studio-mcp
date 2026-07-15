@@ -438,3 +438,9 @@ Production compositions should not be used for integration testing.
 Standalone Fusion Studio 21.0.2 treats `MediaOut` as Resolve-specific for this project. Standalone
 Fusion does not require a terminal node. `Saver` is supported as a normal standalone tool when created
 with an explicit placeholder `Clip` setting; no render is triggered by creation or inspection.
+
+Render release note: live isolation on 2026-07-14 found that Saver `Clip` writes can read back as a
+valid string while the saved `.comp` contains a zero-span internal `Clip` object (`Length = 0`,
+`GlobalStart/GlobalEnd = -2000000000`). In that state `comp.Render(...)` returns success and reports
+the frame rendered, but no file is written. `fusion_render_tool` no longer rewrites Saver `Clip`
+immediately before render; validation remains side-effect-free.
