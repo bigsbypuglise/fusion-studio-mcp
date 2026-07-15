@@ -235,7 +235,7 @@ def test_create_saver_uses_supplied_clip_setting(monkeypatch) -> None:
     )
 
     assert response["success"] is True
-    assert response["confirmed_state"]["settings"][0]["applied_during_add_tool"] is True
+    assert response["confirmed_state"]["settings"][0]["confirmed_value"] == "/tmp/custom.exr"
     assert response["warnings"] == []
 
 

@@ -48,7 +48,7 @@ def test_live_animation_expressions_and_configurable_creation() -> None:
     assert tx_response["success"] is True
     assert saver_response["success"] is True
     assert saver_response["warnings"] == []
-    assert saver_response["confirmed_state"]["settings"][0]["applied_during_add_tool"] is True
+    assert saver_response["confirmed_state"]["settings"][0]["confirmed_value"] == clip_path
     assert partial_settings["success"] is False
     assert partial_settings["error_code"] == "CREATE_NODE_PARTIAL_SETTINGS_FAILED"
     assert any(item["success"] for item in partial_settings["partial_changes"])

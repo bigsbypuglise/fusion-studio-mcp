@@ -444,3 +444,8 @@ valid string while the saved `.comp` contains a zero-span internal `Clip` object
 `GlobalStart/GlobalEnd = -2000000000`). In that state `comp.Render(...)` returns success and reports
 the frame rendered, but no file is written. `fusion_render_tool` no longer rewrites Saver `Clip`
 immediately before render; validation remains side-effect-free.
+
+Use `scripts/diagnose_saver_initialization.py` for live Saver initialization probes. The current raw
+working sequence is to create an unlocked fresh comp, lock while adding `Background`/`Saver`, set
+Saver `Clip` after creation, unlock, and render with `Tool=saver`. The public `fusion_render_tool`
+path remains marked as a live release blocker until five consecutive public renders succeed.

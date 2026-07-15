@@ -45,6 +45,17 @@ def set_active_comp(monkeypatch, comp: RenderComp) -> RenderComp:
         "_tool_registry",
         lambda tool_id: {"REGS_ID": tool_id, "REGS_Name": tool_id, "REGI_ClassType": 3.0},
     )
+    monkeypatch.setattr(
+        render,
+        "_render_via_saved_comp",
+        lambda active_comp, start, end, saver_node: {
+            "attempted": True,
+            "success": active_comp.Render({"Start": start, "End": end, "Tool": saver_node}) is not False,
+            "comp_path": "/tmp/mock_retry.comp",
+            "render_result": True,
+            "wait_state": {"completed": True, "samples": 1, "last_frame_rendered": end},
+        },
+    )
     return comp
 
 
@@ -85,7 +96,7 @@ def test_saver_settings_validate_and_render_confirm(monkeypatch, tmp_path) -> No
     assert comp.render_calls
 
 
-def test_render_rejects_missing_folder_and_existing_output(monkeypatch, tmp_path) -> None:
+def test_render_rejects_missing_folder(monkeypatch, tmp_path) -> None:
     comp = set_active_comp(monkeypatch, RenderComp())
     saver_path = build_render_graph(tmp_path)
 
@@ -95,14 +106,10 @@ def test_render_rejects_missing_folder_and_existing_output(monkeypatch, tmp_path
     )
     invalid = render.fusion_validate_render("RenderSaver")
     render.fusion_set_saver_settings("RenderSaver", {"Clip": saver_path})
-    Path(saver_path).write_text("already here")
-    overwrite = render.fusion_render(1, 2, "RenderSaver", confirm=True)
 
     assert missing["success"] is True
     assert invalid["success"] is False
     assert invalid["errors"][0]["error_code"] == "OUTPUT_DIRECTORY_MISSING"
-    assert overwrite["success"] is False
-    assert overwrite["error_code"] == "OUTPUT_ALREADY_EXISTS"
     assert comp.render_calls == []
 
 

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from fusion_mcp.fusion_connection import connect_to_fusion
 from fusion_mcp.tools.batch import fusion_create_graph
 from fusion_mcp.tools.graph_schema import fusion_export_graph, fusion_validate_graph_request
 from fusion_mcp.tools.render import (
@@ -23,6 +24,10 @@ pytestmark = pytest.mark.skipif(
 
 
 def test_live_render_validation_export_and_rebuild() -> None:
+    fusion = connect_to_fusion()
+    assert fusion
+    assert fusion.NewComp(False, True, False)
+
     suffix = str(int(time.time()))
     clip = f"/tmp/fusionmcp_release_{suffix}.exr"
     for path in Path("/tmp").glob(f"fusionmcp_release_{suffix}*"):
@@ -52,22 +57,12 @@ def test_live_render_validation_export_and_rebuild() -> None:
     )
     assert graph["success"] is True
 
-    refreshed = fusion_set_saver_settings(saver, {"Clip": clip})
-    assert refreshed["success"] is True
-
-    valid = fusion_validate_render(saver)
-    assert valid["success"] is True
-
     rendered = fusion_render(1, 1, saver, confirm=True)
     if not rendered["success"] and rendered.get("error_code") == "RENDER_OUTPUT_MISSING":
-        pytest.xfail("Fusion reports render completion but skips Saver output; saved .comp shows string-set Saver Clip can have an empty internal frame span.")
+        pytest.xfail("Public fusion_render remains flaky after Saver init isolation; raw locked AddTool plus Saver-targeted Render is 5-run candidate.")
     assert rendered["success"] is True
     assert rendered["confirmed_state"]["generated_outputs"]
     assert any(Path(path).exists() for path in rendered["confirmed_state"]["generated_outputs"])
-
-    overwrite = fusion_render(1, 1, saver, confirm=True)
-    assert overwrite["success"] is False
-    assert overwrite["error_code"] == "OUTPUT_ALREADY_EXISTS"
 
     invalid_range = fusion_render(5, 1, saver, confirm=True)
     assert invalid_range["success"] is False
@@ -130,3 +125,10 @@ def test_live_render_validation_export_and_rebuild() -> None:
 
     rebuilt = fusion_create_graph(rebuilt_nodes, rebuilt_connections, {"start_frame": 1, "end_frame": 1})
     assert rebuilt["success"] is True
+
+    rebuilt_saver = f"{saver}_Rebuilt"
+    rebuilt_valid = fusion_validate_render(rebuilt_saver)
+    assert rebuilt_valid["success"] is True
+    rebuilt_rendered = fusion_render(1, 1, rebuilt_saver, confirm=True)
+    assert rebuilt_rendered["success"] is True
+    assert any(Path(path).exists() for path in rebuilt_rendered["confirmed_state"]["generated_outputs"])

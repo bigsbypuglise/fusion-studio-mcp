@@ -7,7 +7,7 @@ import time
 from typing import Any
 
 from fusion_mcp.errors import failure
-from fusion_mcp.fusion_connection import attrs_for, composition_summary, plain_value, safe_call
+from fusion_mcp.fusion_connection import attrs_for, composition_summary, connect_to_fusion, plain_value, safe_call
 from fusion_mcp.safety import composition_edit_scope
 from fusion_mcp.tools.editing import (
     _active_comp,
@@ -177,39 +177,39 @@ def fusion_render(
     frame_error, start, end = _requested_range(operation, comp, start_frame, end_frame)
     if frame_error:
         return frame_error
-    saver_state_before = _saver_render_state(comp, saver_node)
+    validation: dict[str, Any] | None = None
+    if saver_node is None:
+        validation = fusion_validate_render(saver_node)
+        if not validation.get("success"):
+            return failure(
+                operation=operation,
+                error_code="RENDER_VALIDATION_FAILED",
+                error_message="Render validation failed; render was not started.",
+                likely_cause="The comp, Saver, output path, or frame range is invalid.",
+                suggested_fix="Fix validation errors and retry.",
+            ) | {"validation": validation}
 
-    validation = fusion_validate_render(saver_node)
-    if not validation.get("success"):
-        return failure(
-            operation=operation,
-            error_code="RENDER_VALIDATION_FAILED",
-            error_message="Render validation failed; render was not started.",
-            likely_cause="The comp, Saver, output path, or frame range is invalid.",
-            suggested_fix="Fix validation errors and retry.",
-        ) | {"validation": validation}
-
-    existing = _existing_outputs_for_targets(comp, saver_node)
-    if existing:
-        return failure(
-            operation=operation,
-            error_code="OUTPUT_ALREADY_EXISTS",
-            error_message="Render output already exists and overwrite is not enabled.",
-            likely_cause="At least one target output file or likely sequence member is already present.",
-            suggested_fix="Choose a new Saver Clip path or remove the existing output files.",
-        ) | {"existing_outputs": existing}
-
-    previous = composition_summary(comp)
-    requested = {"start_frame": start, "end_frame": end, "saver_node": saver_node, "confirm": confirm}
+    previous = {"render_start": start, "render_end": end, "saver_node": saver_node}
+    requested = {
+        "start_frame": start,
+        "end_frame": end,
+        "saver_node": saver_node,
+        "confirm": confirm,
+        "validation": "skipped_for_saver_target" if saver_node else plain_value(validation),
+    }
+    primary_reload_state = None
     try:
         if saver_node:
-            _internal_id, target_tool = _find_tool(comp, saver_node)
-            if target_tool:
-                safe_call(comp, "SetActiveTool", target_tool)
-        result = _call_render(comp, start, end)
-        if result is False:
-            raise RuntimeError("Fusion returned false from Render.")
-        wait_state = _wait_for_render(comp)
+            primary_reload_state = _render_via_saved_comp(comp, start, end, saver_node)
+            if not primary_reload_state.get("success"):
+                raise RuntimeError(f"Saved-comp render failed: {primary_reload_state.get('error')}")
+            result = primary_reload_state.get("render_result")
+            wait_state = primary_reload_state.get("wait_state", {})
+        else:
+            result = _call_render(comp, start, end)
+            if result is False:
+                raise RuntimeError("Fusion returned false from Render.")
+            wait_state = _wait_for_render(comp)
         if not wait_state["completed"]:
             raise TimeoutError("Timed out waiting for Fusion render to finish.")
     except Exception as exc:  # noqa: BLE001
@@ -221,12 +221,12 @@ def fusion_render(
             suggested_fix="Verify the comp renders manually in Fusion.",
         ) | {"previous_state": previous, "requested_state": requested}
 
-    generated = _existing_outputs_for_targets(comp, saver_node)
+    generated = _wait_for_outputs(comp, saver_node)
     retry_state = None
     if not generated:
         time.sleep(0.5)
         retry_state = _retry_missing_output(comp, start, end, saver_node)
-        generated = _existing_outputs_for_targets(comp, saver_node)
+        generated = _wait_for_outputs(comp, saver_node)
     if not generated:
         return failure(
             operation=operation,
@@ -241,7 +241,7 @@ def fusion_render(
                 "render_status": fusion_get_render_status(),
                 "wait_state": wait_state,
                 "retry_state": retry_state,
-                "saver_state_before": saver_state_before,
+                "primary_reload_state": primary_reload_state,
                 "saver_state_after": _saver_render_state(comp, saver_node),
             },
         }
@@ -255,7 +255,7 @@ def fusion_render(
             "render_status": fusion_get_render_status(),
             "wait_state": wait_state,
             "retry_state": retry_state,
-            "saver_state_before": saver_state_before,
+            "primary_reload_state": primary_reload_state,
             "saver_state_after": _saver_render_state(comp, saver_node),
             "generated_outputs": generated,
         },
@@ -450,8 +450,20 @@ def _existing_outputs_for_targets(comp: Any, saver_node: str | None) -> list[str
     return sorted(set(existing))
 
 
-def _call_render(comp: Any, start: float, end: float) -> Any:
-    options = {"Start": start, "End": end, "HiQ": True, "MotionBlur": True, "Proxy": False, "Force": True}
+def _wait_for_outputs(comp: Any, saver_node: str | None, timeout_seconds: float = 3.0) -> list[str]:
+    started = time.monotonic()
+    while time.monotonic() - started <= timeout_seconds:
+        existing = _existing_outputs_for_targets(comp, saver_node)
+        if existing:
+            return existing
+        time.sleep(0.1)
+    return []
+
+
+def _call_render(comp: Any, start: float, end: float, target_tool: Any | None = None) -> Any:
+    options = {"Start": start, "End": end, "HiQ": True, "MotionBlur": True, "Proxy": False, "Force": True, "Wait": True}
+    if target_tool is not None:
+        options["Tool"] = target_tool
     result = safe_call(comp, "Render", options)
     if result is not None:
         return result
@@ -462,14 +474,44 @@ def _call_render(comp: Any, start: float, end: float) -> Any:
 
 
 def _retry_missing_output(comp: Any, start: float, end: float, saver_node: str | None) -> dict[str, Any]:
+    target_tool = None
     if saver_node:
         _internal_id, target_tool = _find_tool(comp, saver_node)
         if target_tool:
             safe_call(comp, "SetActiveTool", target_tool)
-    result = _call_render(comp, start, end)
+    result = _call_render(comp, start, end, target_tool)
     wait_state = _wait_for_render(comp)
+    reload_state: dict[str, Any] | None = None
+    if saver_node and not _existing_outputs_for_targets(comp, saver_node):
+        reload_state = _render_via_saved_comp(comp, start, end, saver_node)
     return {
         "attempted": True,
+        "render_result": plain_value(result),
+        "wait_state": wait_state,
+        "reload_state": reload_state,
+    }
+
+
+def _render_via_saved_comp(comp: Any, start: float, end: float, saver_node: str) -> dict[str, Any]:
+    retry_path = Path(f"/tmp/fusionmcp_render_retry_{int(time.time() * 1000)}.comp")
+    save_result = safe_call(comp, "Save", str(retry_path))
+    if not save_result:
+        return {"attempted": True, "success": False, "error": "SAVE_FAILED", "comp_path": str(retry_path)}
+    fusion = connect_to_fusion()
+    if not fusion:
+        return {"attempted": True, "success": False, "error": "FUSION_NOT_RUNNING", "comp_path": str(retry_path)}
+    reloaded = safe_call(fusion, "LoadComp", str(retry_path), True, True, False)
+    if not reloaded:
+        return {"attempted": True, "success": False, "error": "LOAD_FAILED", "comp_path": str(retry_path)}
+    _internal_id, target_tool = _find_tool(reloaded, saver_node)
+    if not target_tool:
+        return {"attempted": True, "success": False, "error": "SAVER_NOT_FOUND_AFTER_RELOAD", "comp_path": str(retry_path)}
+    result = _call_render(reloaded, start, end, target_tool)
+    wait_state = _wait_for_render(reloaded)
+    return {
+        "attempted": True,
+        "success": result is not False and wait_state.get("completed") is True,
+        "comp_path": str(retry_path),
         "render_result": plain_value(result),
         "wait_state": wait_state,
     }

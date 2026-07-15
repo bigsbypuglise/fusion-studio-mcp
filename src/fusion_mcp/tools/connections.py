@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from fusion_mcp.errors import failure
@@ -33,9 +32,6 @@ from fusion_mcp.tools.editing import (
 
 
 VALID_TOOL_CLASS_TYPES = {3.0, 11.0, 19.0}
-SAVER_PLACEHOLDER_PATH = "/tmp/fusionmcp_saver_placeholder.exr"
-
-
 def _tool_registry(tool_id: str) -> dict[str, Any] | None:
     fusion = connect_to_fusion()
     if not fusion:
@@ -281,31 +277,15 @@ def fusion_create_node(
         "settings": plain_value(settings or {}),
     }
     saver_clip = (settings or {}).get("Clip") if tool_id == "Saver" else None
-    defsettings = {"Clip": saver_clip or SAVER_PLACEHOLDER_PATH} if tool_id == "Saver" else None
     setting_results: list[dict[str, Any]] = []
     try:
         with composition_edit_scope(comp, f"Create {tool_id}"):
-            if defsettings:
-                tool = safe_call(comp, "AddTool", tool_id, defsettings, float(x_value), float(y_value))
-            else:
-                tool = safe_call(comp, "AddTool", tool_id, float(x_value), float(y_value))
+            tool = safe_call(comp, "AddTool", tool_id, float(x_value), float(y_value))
             if not tool:
                 raise RuntimeError(f"Fusion returned no tool for AddTool({tool_id!r})")
             if name:
                 safe_call(tool, "SetAttrs", {"TOOLS_Name": name})
             for input_name, setting_value in (settings or {}).items():
-                if tool_id == "Saver" and input_name == "Clip" and setting_value == defsettings["Clip"]:
-                    safe_call(tool, "SetInput", "Clip", setting_value)
-                    setting_results.append(
-                        {
-                            "input": input_name,
-                            "success": True,
-                            "requested_value": plain_value(setting_value),
-                            "confirmed_value": plain_value(safe_call(tool, "GetInput", input_name)),
-                            "applied_during_add_tool": True,
-                        }
-                    )
-                    continue
                 setting_results.append(_apply_creation_setting(tool, input_name, setting_value))
     except Exception as exc:  # noqa: BLE001
         return failure(
@@ -316,10 +296,6 @@ def fusion_create_node(
             suggested_fix="Verify the tool can be added manually in standalone Fusion.",
         ) | {"previous_state": previous, "requested_state": requested}
 
-    if tool_id == "Saver" and saver_clip:
-        with composition_edit_scope(comp, "Finalize Saver Clip"):
-            safe_call(tool, "SetInput", "Clip", saver_clip)
-
     confirmed_name = _created_node_name(tool, name)
     setting_failures = [item for item in setting_results if not item.get("success")]
     confirmed = {
@@ -329,7 +305,7 @@ def fusion_create_node(
     }
     warnings = []
     if tool_id == "Saver" and not saver_clip:
-        warnings.append(f"Saver was created with placeholder Clip {SAVER_PLACEHOLDER_PATH!r}.")
+        warnings.append("Saver was created without a Clip path; set Clip before rendering.")
     response = _edit_success(
         operation=operation,
         comp=comp,
@@ -692,7 +668,3 @@ def _stateful_success(
         "errors": [],
         "summary": summary,
     }
-
-
-def saver_placeholder_path() -> Path:
-    return Path(SAVER_PLACEHOLDER_PATH)
