@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1 - 2026-07-14
+
+- Bumped package metadata to `0.1.1` for the private clean-machine acceptance patch release.
+- Added `v0.1.1` release notes documenting live macOS clean-machine validation, Fusion Studio
+  21.0.2 graph/editing/animation/export/rebuild/render validation, Windows live-validation status,
+  and stdio server launch behavior.
+- Clarified README versioning for the `0.1.1` patch release.
+
 ## Unreleased - 2026-07-14
 
 - Added read-only node inspection with inputs, outputs, flow position, key settings, and selected-node reads.

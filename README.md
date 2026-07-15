@@ -600,7 +600,7 @@ cycles wrote EXR files successfully.
 
 ## Versioning
 
-The project uses semantic versioning. The proposed first GitHub release is `0.1.0`: local Fusion
-Studio MCP control with guarded editing, graph building, diagnostics, graph export, and confirmed
-Saver-targeted rendering. Reserve `1.0.0` for broader production confidence across more Fusion/Resolve
-versions and larger real-world comps.
+The project uses semantic versioning. The current patch release is `0.1.1`: local Fusion Studio MCP
+control with guarded editing, graph building, diagnostics, graph export, confirmed Saver-targeted
+rendering, and macOS clean-machine acceptance notes. Reserve `1.0.0` for broader production
+confidence across more Fusion/Resolve versions and larger real-world comps.

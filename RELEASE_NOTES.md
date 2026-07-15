@@ -1,5 +1,35 @@
 # Release Notes
 
+## v0.1.1 - Clean-Machine Acceptance Patch
+
+Fusion Studio MCP `v0.1.1` is a private patch release for the clean-machine acceptance pass and
+launch documentation clarifications. It does not add new MCP features.
+
+### Validation
+
+- macOS clean-machine installation is live-validated from a fresh private GitHub clone using the
+  documented setup flow.
+- Fusion Studio 21.0.2 graph creation, editing, animation, export/rebuild, and rendering are
+  live-validated with disposable compositions.
+- A realistic existing-composition workflow is live-validated by adding a connected branch, editing
+  one setting, adding animation, saving a new `.comp`, and rendering an explicit Saver without
+  deleting unrelated nodes.
+
+### Documentation Updates
+
+- Clarifies that `python -m fusion_mcp.server` is a stdio MCP server entrypoint intended to be
+  launched by an MCP client; when run directly in a terminal without a client attached, it may exit
+  cleanly after stdin closes.
+- Adds the Windows virtual-environment activation step after running the setup script.
+- Windows installation instructions are included, but still require live Windows validation.
+
+### Known Limits
+
+- Windows setup has not yet been live-tested on a Windows machine.
+- Use unique output folders for render tests and agent-generated renders.
+- Saver-targeted rendering is the recommended default when a specific output is intended.
+- `MediaOut` is treated as Resolve-specific; standalone Fusion Studio uses `Saver`.
+
 ## v0.1.0 - Initial Local Release Candidate
 
 Fusion Studio MCP is a local MCP server for inspecting and controlling standalone Blackmagic Fusion
