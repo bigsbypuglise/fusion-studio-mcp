@@ -170,8 +170,9 @@ RUN_FUSION_LIVE_TESTS=1 PYTHONPATH="/Applications/Blackmagic Fusion 21/Fusion.ap
 Current live status:
 
 - Graph building, Saver Clip setting, render validation, missing-folder validation, overwrite protection, invalid-range protection, disconnected-Saver validation, abort confirmation, graph export, graph request dry-run validation, and graph rebuild coverage are present.
-- `scripts/diagnose_saver_initialization.py` runs Saver initialization experiments in timed subprocesses. The confirmed raw working sequence is: create an unlocked fresh comp, lock while adding `Background` and `Saver`, set Saver `Clip` after creation, unlock, and render with `Tool=saver`.
-- The public live render assertion is still marked `xfail`: the raw sequence can write EXRs, but the `fusion_render` wrapper remains flaky and reached only 1/5 successful public render cycles in the latest run. Do not remove the xfail until five consecutive public `fusion_create_graph -> fusion_render` runs succeed.
+- `scripts/diagnose_saver_initialization.py` runs Saver initialization experiments in timed subprocesses and now calls the same canonical Saver render transaction used by `fusion_render`.
+- The confirmed public sequence is: create an unlocked fresh comp, lock while adding `Background` and `Saver`, set Saver `Clip` after creation, connect while locked, unlock, and render with the original Saver object through `comp.Render({"Start": frame, "End": frame, "Wait": True, "Tool": saver, ...})`.
+- The previous live `xfail` was removed after five consecutive public `fusion_create_graph -> fusion_validate_render -> fusion_render` cycles wrote EXR output files under unique `/tmp/fusionmcp_public_canonical_*` folders.
 
 ## Production Safety
 

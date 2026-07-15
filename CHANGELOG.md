@@ -38,6 +38,8 @@
 - Isolated the render-output blocker further: fresh Saver filename assignment can create a readable but zero-span internal `Clip` object, and refreshing `Clip` immediately before render is unsafe. `fusion_render` no longer mutates Saver `Clip` before rendering and now reports Saver state before/after missing-output failures.
 - Added `scripts/diagnose_saver_initialization.py` to compare Saver initialization paths in timed subprocesses. Live diagnosis found the raw reliable sequence is: create an unlocked fresh comp, lock during `AddTool("Saver")`, set `Clip` after creation, unlock, then render with `Tool=saver`. Passing `Clip` in `AddTool` settings remains unreliable.
 - Updated Saver creation and graph creation to avoid Saver `AddTool` defsettings and apply `Clip` after node creation while the comp is locked.
+- Replaced the Saver-targeted render wrapper with the same canonical transaction used by the live diagnostic harness: keep the original Saver object, avoid pre-render status polling and Saver `Clip` rewrites, call one exact `comp.Render` dictionary, and confirm outputs from the Clip path on disk.
+- Removed the live render `xfail` after five consecutive public `fusion_create_graph -> fusion_validate_render -> fusion_render` cycles wrote EXR files in fresh disposable comps.
 
 ## 0.1.0 - 2026-07-13
 

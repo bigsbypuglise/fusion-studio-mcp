@@ -29,8 +29,10 @@ def test_live_render_validation_export_and_rebuild() -> None:
     assert fusion.NewComp(False, True, False)
 
     suffix = str(int(time.time()))
-    clip = f"/tmp/fusionmcp_release_{suffix}.exr"
-    for path in Path("/tmp").glob(f"fusionmcp_release_{suffix}*"):
+    out_dir = Path(f"/tmp/fusionmcp_release_{suffix}")
+    out_dir.mkdir(exist_ok=True)
+    clip = str(out_dir / "render.exr")
+    for path in out_dir.glob("render*"):
         path.unlink()
 
     bg = f"FMC_Render_BG_{suffix}"
@@ -58,8 +60,6 @@ def test_live_render_validation_export_and_rebuild() -> None:
     assert graph["success"] is True
 
     rendered = fusion_render(1, 1, saver, confirm=True)
-    if not rendered["success"] and rendered.get("error_code") == "RENDER_OUTPUT_MISSING":
-        pytest.xfail("Public fusion_render remains flaky after Saver init isolation; raw locked AddTool plus Saver-targeted Render is 5-run candidate.")
     assert rendered["success"] is True
     assert rendered["confirmed_state"]["generated_outputs"]
     assert any(Path(path).exists() for path in rendered["confirmed_state"]["generated_outputs"])
@@ -92,7 +92,9 @@ def test_live_render_validation_export_and_rebuild() -> None:
     assert exported["graph"]["schema_version"] == "fusionmcp.graph.v1"
     assert len(exported["graph"]["connections"]) == 1
 
-    rebuild_clip = f"/tmp/fusionmcp_release_rebuild_{suffix}.exr"
+    rebuild_out_dir = Path(f"/tmp/fusionmcp_release_rebuild_{suffix}")
+    rebuild_out_dir.mkdir(exist_ok=True)
+    rebuild_clip = str(rebuild_out_dir / "render.exr")
     rebuilt_nodes = []
     for node in exported["graph"]["nodes"]:
         rebuilt_nodes.append(

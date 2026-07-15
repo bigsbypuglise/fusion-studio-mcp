@@ -366,9 +366,11 @@ Render execution requires `confirm=true`. `fusion_validate_render_tool` checks a
 Saver existence/type, absolute output path, supported file extension, missing output directory,
 overwrite risk, valid frame range, and connected Saver image input without intentionally rendering.
 
-`fusion_render_tool` starts Fusion rendering only after validation and waits for `COMPB_Rendering` to
-clear. If Fusion reports completion but no expected output file appears, the tool returns
-`RENDER_OUTPUT_MISSING`.
+`fusion_render_tool` with a specific `saver_node` uses the canonical live-confirmed Saver transaction:
+it keeps the original Saver object, does not rewrite `Clip`, does not poll render status before
+rendering, calls `comp.Render` once with `Start`, `End`, `Wait`, and `Tool`, then confirms output files
+from the Saver Clip path on disk. If Fusion reports completion but no expected output file appears,
+the tool returns `RENDER_OUTPUT_MISSING` with render trace details.
 
 Diagnostics include comp range checks, disconnected required image inputs, missing Loader paths,
 invalid Saver paths, expressions that evaluate to `None`, unresolved tool IDs, and duplicate names
@@ -437,7 +439,8 @@ Production compositions should not be used for integration testing.
 
 Standalone Fusion Studio 21.0.2 treats `MediaOut` as Resolve-specific for this project. Standalone
 Fusion does not require a terminal node. `Saver` is supported as a normal standalone tool when created
-with an explicit placeholder `Clip` setting; no render is triggered by creation or inspection.
+without `AddTool` defsettings and then assigned `Clip` after creation; no render is triggered by
+creation or inspection.
 
 Render release note: live isolation on 2026-07-14 found that Saver `Clip` writes can read back as a
 valid string while the saved `.comp` contains a zero-span internal `Clip` object (`Length = 0`,
@@ -447,5 +450,6 @@ immediately before render; validation remains side-effect-free.
 
 Use `scripts/diagnose_saver_initialization.py` for live Saver initialization probes. The current raw
 working sequence is to create an unlocked fresh comp, lock while adding `Background`/`Saver`, set
-Saver `Clip` after creation, unlock, and render with `Tool=saver`. The public `fusion_render_tool`
-path remains marked as a live release blocker until five consecutive public renders succeed.
+Saver `Clip` after creation, connect while locked, unlock, and render with `Tool=saver`. The harness
+and public `fusion_render_tool` now share that transaction; five consecutive public graph/validate/render
+cycles wrote EXR files successfully.

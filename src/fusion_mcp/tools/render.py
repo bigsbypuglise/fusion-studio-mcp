@@ -7,7 +7,7 @@ import time
 from typing import Any
 
 from fusion_mcp.errors import failure
-from fusion_mcp.fusion_connection import attrs_for, composition_summary, connect_to_fusion, plain_value, safe_call
+from fusion_mcp.fusion_connection import attrs_for, composition_summary, plain_value, safe_call
 from fusion_mcp.safety import composition_edit_scope
 from fusion_mcp.tools.editing import (
     _active_comp,
@@ -197,15 +197,17 @@ def fusion_render(
         "confirm": confirm,
         "validation": "skipped_for_saver_target" if saver_node else plain_value(validation),
     }
-    primary_reload_state = None
     try:
         if saver_node:
-            primary_reload_state = _render_via_saved_comp(comp, start, end, saver_node)
-            if not primary_reload_state.get("success"):
-                raise RuntimeError(f"Saved-comp render failed: {primary_reload_state.get('error')}")
-            result = primary_reload_state.get("render_result")
-            wait_state = primary_reload_state.get("wait_state", {})
+            _internal_id, target_tool = _find_tool(comp, saver_node)
+            if not target_tool:
+                raise RuntimeError(f"Saver {saver_node!r} was not found.")
+            transaction = _canonical_saver_render_transaction(comp, target_tool, start, end)
+            result = transaction["render_result"]
+            generated = transaction["generated_outputs"]
+            wait_state = transaction["wait_state"]
         else:
+            transaction = None
             result = _call_render(comp, start, end)
             if result is False:
                 raise RuntimeError("Fusion returned false from Render.")
@@ -221,12 +223,11 @@ def fusion_render(
             suggested_fix="Verify the comp renders manually in Fusion.",
         ) | {"previous_state": previous, "requested_state": requested}
 
-    generated = _wait_for_outputs(comp, saver_node)
-    retry_state = None
-    if not generated:
-        time.sleep(0.5)
-        retry_state = _retry_missing_output(comp, start, end, saver_node)
+    if saver_node:
+        assert transaction is not None
+    else:
         generated = _wait_for_outputs(comp, saver_node)
+        transaction = None
     if not generated:
         return failure(
             operation=operation,
@@ -238,11 +239,8 @@ def fusion_render(
             "previous_state": previous,
             "requested_state": requested,
             "confirmed_state": {
-                "render_status": fusion_get_render_status(),
                 "wait_state": wait_state,
-                "retry_state": retry_state,
-                "primary_reload_state": primary_reload_state,
-                "saver_state_after": _saver_render_state(comp, saver_node),
+                "transaction": plain_value(transaction),
             },
         }
     return {
@@ -252,11 +250,8 @@ def fusion_render(
         "previous_state": previous,
         "requested_state": requested,
         "confirmed_state": {
-            "render_status": fusion_get_render_status(),
             "wait_state": wait_state,
-            "retry_state": retry_state,
-            "primary_reload_state": primary_reload_state,
-            "saver_state_after": _saver_render_state(comp, saver_node),
+            "transaction": plain_value(transaction),
             "generated_outputs": generated,
         },
         "warnings": [],
@@ -460,6 +455,57 @@ def _wait_for_outputs(comp: Any, saver_node: str | None, timeout_seconds: float 
     return []
 
 
+def _wait_for_outputs_for_clip(clip: str, timeout_seconds: float = 3.0) -> list[str]:
+    path = Path(clip).expanduser()
+    started = time.monotonic()
+    while time.monotonic() - started <= timeout_seconds:
+        existing = []
+        if path.exists():
+            existing.append(str(path))
+        if path.suffix:
+            existing.extend(str(item) for item in path.parent.glob(f"{path.stem}*{path.suffix}") if item.exists())
+        if existing:
+            return sorted(set(existing))
+        time.sleep(0.1)
+    return []
+
+
+def _canonical_saver_render_transaction(comp: Any, saver_tool: Any, start: float, end: float) -> dict[str, Any]:
+    clip = safe_call(saver_tool, "GetInput", "Clip")
+    render_args = {
+        "Start": _render_frame_arg(start),
+        "End": _render_frame_arg(end),
+        "Wait": True,
+        "Tool": saver_tool,
+        "HiQ": True,
+        "MotionBlur": True,
+        "Proxy": False,
+        "Force": True,
+    }
+    trace = {
+        "comp_locked_before": plain_value(safe_call(comp, "GetAttrs", "COMPB_Locked")),
+        "saver_name": plain_value(safe_call(saver_tool, "GetAttrs", "TOOLS_Name")),
+        "saver_reg_id": plain_value(safe_call(saver_tool, "GetAttrs", "TOOLS_RegID")),
+        "saver_object": repr(saver_tool),
+        "clip": plain_value(clip),
+        "render_args": {key: (repr(value) if key == "Tool" else plain_value(value)) for key, value in render_args.items()},
+    }
+    result = safe_call(comp, "Render", render_args)
+    generated = _wait_for_outputs_for_clip(clip) if isinstance(clip, str) and clip else []
+    trace["comp_locked_after"] = plain_value(safe_call(comp, "GetAttrs", "COMPB_Locked"))
+    trace["generated_outputs"] = generated
+    return {
+        "render_result": plain_value(result),
+        "wait_state": {"completed": result is not False, "mode": "render_wait_argument"},
+        "generated_outputs": generated,
+        "trace": trace,
+    }
+
+
+def _render_frame_arg(value: float) -> int | float:
+    return int(value) if float(value).is_integer() else value
+
+
 def _call_render(comp: Any, start: float, end: float, target_tool: Any | None = None) -> Any:
     options = {"Start": start, "End": end, "HiQ": True, "MotionBlur": True, "Proxy": False, "Force": True, "Wait": True}
     if target_tool is not None:
@@ -471,50 +517,6 @@ def _call_render(comp: Any, start: float, end: float, target_tool: Any | None = 
     if result is not None:
         return result
     return safe_call(comp, "Render")
-
-
-def _retry_missing_output(comp: Any, start: float, end: float, saver_node: str | None) -> dict[str, Any]:
-    target_tool = None
-    if saver_node:
-        _internal_id, target_tool = _find_tool(comp, saver_node)
-        if target_tool:
-            safe_call(comp, "SetActiveTool", target_tool)
-    result = _call_render(comp, start, end, target_tool)
-    wait_state = _wait_for_render(comp)
-    reload_state: dict[str, Any] | None = None
-    if saver_node and not _existing_outputs_for_targets(comp, saver_node):
-        reload_state = _render_via_saved_comp(comp, start, end, saver_node)
-    return {
-        "attempted": True,
-        "render_result": plain_value(result),
-        "wait_state": wait_state,
-        "reload_state": reload_state,
-    }
-
-
-def _render_via_saved_comp(comp: Any, start: float, end: float, saver_node: str) -> dict[str, Any]:
-    retry_path = Path(f"/tmp/fusionmcp_render_retry_{int(time.time() * 1000)}.comp")
-    save_result = safe_call(comp, "Save", str(retry_path))
-    if not save_result:
-        return {"attempted": True, "success": False, "error": "SAVE_FAILED", "comp_path": str(retry_path)}
-    fusion = connect_to_fusion()
-    if not fusion:
-        return {"attempted": True, "success": False, "error": "FUSION_NOT_RUNNING", "comp_path": str(retry_path)}
-    reloaded = safe_call(fusion, "LoadComp", str(retry_path), True, True, False)
-    if not reloaded:
-        return {"attempted": True, "success": False, "error": "LOAD_FAILED", "comp_path": str(retry_path)}
-    _internal_id, target_tool = _find_tool(reloaded, saver_node)
-    if not target_tool:
-        return {"attempted": True, "success": False, "error": "SAVER_NOT_FOUND_AFTER_RELOAD", "comp_path": str(retry_path)}
-    result = _call_render(reloaded, start, end, target_tool)
-    wait_state = _wait_for_render(reloaded)
-    return {
-        "attempted": True,
-        "success": result is not False and wait_state.get("completed") is True,
-        "comp_path": str(retry_path),
-        "render_result": plain_value(result),
-        "wait_state": wait_state,
-    }
 
 
 def _clip_for_saver(comp: Any, saver_node: str | None) -> str | None:

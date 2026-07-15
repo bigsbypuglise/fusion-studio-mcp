@@ -45,17 +45,6 @@ def set_active_comp(monkeypatch, comp: RenderComp) -> RenderComp:
         "_tool_registry",
         lambda tool_id: {"REGS_ID": tool_id, "REGS_Name": tool_id, "REGI_ClassType": 3.0},
     )
-    monkeypatch.setattr(
-        render,
-        "_render_via_saved_comp",
-        lambda active_comp, start, end, saver_node: {
-            "attempted": True,
-            "success": active_comp.Render({"Start": start, "End": end, "Tool": saver_node}) is not False,
-            "comp_path": "/tmp/mock_retry.comp",
-            "render_result": True,
-            "wait_state": {"completed": True, "samples": 1, "last_frame_rendered": end},
-        },
-    )
     return comp
 
 

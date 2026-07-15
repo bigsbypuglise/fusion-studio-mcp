@@ -135,9 +135,10 @@ Live animation-test findings:
 - `composition.Render({"Start": 1, "End": 1, "HiQ": true, "MotionBlur": true, "Proxy": false, "Force": true})` returns `True`.
 - Fusion exposes render status attrs including `COMPB_Rendering`, `COMPN_LastFrameRendered`, `COMPN_LastFrameTime`, `COMPN_AverageFrameTime`, and `COMPN_TimeRemaining`.
 - Raw `comp.Render(...)` immediately after `fusion_set_saver_settings` has live-written EXR files such as `/tmp/fusionmcp_variant_dict_caps0001.exr`.
-- The guarded `fusion_render` wrapper can currently hit `RENDER_OUTPUT_MISSING`: Fusion reports render completion, but no expected target Saver file appears. Fresh isolation showed `AddTool("Saver", {"Clip": path}, ...)` and some direct Saver filename writes can block the bridge, and string `SetInput("Clip", path)` can save a readable but zero-span internal `Clip` object (`Length = 0`, `GlobalStart/GlobalEnd = -2000000000`) that renders no files.
+- Earlier guarded `fusion_render` wrappers could hit `RENDER_OUTPUT_MISSING`: Fusion reported render completion, but no expected target Saver file appeared. Fresh isolation showed `AddTool("Saver", {"Clip": path}, ...)` and some direct Saver filename writes can block the bridge, and string `SetInput("Clip", path)` can save a readable but zero-span internal `Clip` object (`Length = 0`, `GlobalStart/GlobalEnd = -2000000000`) that renders no files.
 - `fusion_render` no longer refreshes Saver `Clip` immediately before `comp.Render(...)`; validation and render preflight are side-effect-free with respect to Saver filename state.
-- The raw reliable Saver sequence live-confirmed by `scripts/diagnose_saver_initialization.py` is: `fusion.NewComp(False, True, False)`, `comp.Lock()`, `comp.AddTool("Saver", x, y)`, `saver.SetInput("Clip", path)` or `saver.Clip[0] = path`, connect image input, `comp.Unlock()`, then `comp.Render({"Start": 1, "End": 3, "Wait": True, "Tool": saver, ...})`.
+- The raw reliable Saver sequence live-confirmed by `scripts/diagnose_saver_initialization.py` is: `fusion.NewComp(False, True, False)`, `comp.Lock()`, `comp.AddTool("Saver", x, y)`, set `Clip` after creation, connect image input, `comp.Unlock()`, then `comp.Render({"Start": 1, "End": 3, "Wait": True, "Tool": saver, ...})`.
+- The public `fusion_render` path now uses the same canonical Saver transaction as the diagnostic harness. It keeps the original Saver object through validation/render, calls one exact `comp.Render` dictionary, and discovers outputs from the unchanged Clip path on disk. A five-cycle public `fusion_create_graph -> fusion_validate_render -> fusion_render` regression wrote EXR files in all five fresh comps.
 - `AddTool("Saver", {"Clip": path}, x, y)` is not reliable in this environment; one diagnostic run produced an empty Clip and no output.
 - Render validation avoids `Output.GetValue()` and does not intentionally render.
 - Direct Saver input connection validation uses `Saver.Input.GetConnectedOutput()` to avoid broad graph inspection before render.
@@ -150,12 +151,12 @@ Live animation-test findings:
 - There is not yet a tool to create or edit modifier/expression links.
 - There is not yet a tool to set a Background corner color as one grouped RGB/RGBA value; use scalar channel inputs for now.
 - `Saver` creation now avoids `AddTool` defsettings and applies `Clip` after creation while the comp is locked.
-- `fusion_render` remains a release blocker despite the raw working sequence; public five-run validation reached only 1/5 successful renders.
+- Saver-targeted `fusion_render` is no longer the active release blocker after the five-cycle public regression passed, but it remains intentionally narrow: no retry path, no pre-render status polling, and no Saver `Clip` mutation during render.
 - `MediaOut` remains Resolve-specific for this project.
 - Single-key deletion is supported for scalar BezierSpline animation; Point Path single-key deletion remains unsupported.
 - Keyframe/expression setters support `replace=true`, but arbitrary modifier replacement remains unsupported.
 - Graph rollback is best-effort. It disconnects links and deletes nodes created by the failed request; it does not restore pre-existing comp settings changed earlier in the same graph request.
-- `fusion_render` is not release-ready until the `RENDER_OUTPUT_MISSING` live blocker is resolved.
+- Whole-comp rendering without a specific Saver still uses the broader guarded path and has less live coverage than Saver-targeted rendering.
 - Ambiguous display names are rejected; callers should prefer exact input IDs from `fusion_get_node`.
 
 ## Discovery: 2026-07-13

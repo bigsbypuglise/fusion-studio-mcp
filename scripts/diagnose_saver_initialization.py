@@ -168,9 +168,12 @@ def create_bg_saver(comp: Any, clip: str, *, mode: str) -> tuple[Any, Any]:
 
 
 def render_and_capture(comp: Any, saver: Any, out_dir: Path, label: str, clip: str) -> dict[str, Any]:
+    from fusion_mcp.tools.render import _canonical_saver_render_transaction
+
     comp_path = out_dir / f"{label}.comp"
-    render_result = comp.Render({"Start": 1, "End": 3, "Wait": True, "Tool": saver, "HiQ": True, "MotionBlur": True, "Proxy": False, "Force": True})
-    files = sorted(str(path) for path in Path(clip).parent.glob(f"{Path(clip).stem}*{Path(clip).suffix}"))
+    transaction = _canonical_saver_render_transaction(comp, saver, 1, 3)
+    render_result = transaction["render_result"]
+    files = transaction["generated_outputs"]
     save_result = comp.Save(str(comp_path))
     serialized = comp_path.read_text(errors="replace") if comp_path.exists() else ""
     return {
@@ -180,6 +183,7 @@ def render_and_capture(comp: Any, saver: Any, out_dir: Path, label: str, clip: s
         "comp_path": str(comp_path),
         "serialized_clip": parse_serialized_clip(serialized),
         "saver_state": saver_state(saver),
+        "transaction": transaction,
     }
 
 
