@@ -102,6 +102,24 @@ def test_render_rejects_missing_folder(monkeypatch, tmp_path) -> None:
     assert comp.render_calls == []
 
 
+def test_render_rejects_existing_outputs_without_overwrite(monkeypatch, tmp_path) -> None:
+    comp = set_active_comp(monkeypatch, RenderComp())
+    build_render_graph(tmp_path)
+
+    rendered = render.fusion_render(1, 1, "RenderSaver", confirm=True)
+    validation = render.fusion_validate_render("RenderSaver")
+    protected = render.fusion_render(1, 1, "RenderSaver", confirm=True)
+    overwritten = render.fusion_render(1, 1, "RenderSaver", confirm=True, allow_overwrite=True)
+
+    assert rendered["success"] is True
+    assert validation["success"] is False
+    assert validation["errors"][0]["error_code"] == "OUTPUT_ALREADY_EXISTS"
+    assert protected["success"] is False
+    assert protected["error_code"] == "OUTPUT_ALREADY_EXISTS"
+    assert overwritten["success"] is True
+    assert len(comp.render_calls) == 2
+
+
 def test_render_status_and_abort_confirmation(monkeypatch, tmp_path) -> None:
     comp = set_active_comp(monkeypatch, RenderComp())
     build_render_graph(tmp_path)

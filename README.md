@@ -30,7 +30,14 @@ This project starts conservatively: prove the Fusion connection first, then expo
 
 ## Setup
 
-Create a local virtual environment and install the project:
+Run the local setup script:
+
+```bash
+cd /Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP
+scripts/setup_local.sh
+```
+
+Or create a local virtual environment manually:
 
 ```bash
 cd /Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP
@@ -44,6 +51,41 @@ Set `PYTHONPATH` when running live Fusion probes so Python can import Fusion's b
 
 ```bash
 export PYTHONPATH="/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:src"
+```
+
+## Quick Start
+
+1. Open standalone Fusion Studio.
+2. Create or switch to a disposable composition.
+3. Install locally with `scripts/setup_local.sh`.
+4. Run the connection smoke test:
+
+```bash
+PYTHONPATH="/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:src" .venv/bin/python scripts/test_fusion_connection.py
+```
+
+5. Start the MCP server:
+
+```bash
+PYTHONPATH="/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:src" .venv/bin/python -m fusion_mcp.server
+```
+
+## MCP Client Configuration
+
+Example local MCP client config:
+
+```json
+{
+  "mcpServers": {
+    "fusion-studio": {
+      "command": "/Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP/.venv/bin/python",
+      "args": ["-m", "fusion_mcp.server"],
+      "env": {
+        "PYTHONPATH": "/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:/Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP/src"
+      }
+    }
+  }
+}
 ```
 
 ## Quick Connection Test
@@ -160,8 +202,8 @@ fusion_batch_set_keyframes_tool(keyframes=[{"node_name": "TX", "input_name": "Si
 fusion_batch_delete_nodes_tool(node_names=["Blur"], confirm=true)
 fusion_get_saver_settings_tool(node_name="Saver")
 fusion_set_saver_settings_tool(node_name="Saver", settings={"Clip": "/tmp/render.exr"})
-fusion_validate_render_tool(saver_node="Saver")
-fusion_render_tool(start_frame=1, end_frame=1, saver_node="Saver", confirm=true)
+fusion_validate_render_tool(saver_node="Saver", allow_overwrite=false)
+fusion_render_tool(start_frame=1, end_frame=1, saver_node="Saver", confirm=true, allow_overwrite=false)
 fusion_get_render_status_tool()
 fusion_abort_render_tool(confirm=true)
 fusion_validate_comp_tool()
@@ -226,8 +268,8 @@ Implemented editing tools:
 - `fusion_batch_delete_nodes_tool(node_names, confirm=False)`
 - `fusion_get_saver_settings_tool(node_name)`
 - `fusion_set_saver_settings_tool(node_name, settings)`
-- `fusion_validate_render_tool(saver_node=None)`
-- `fusion_render_tool(start_frame=None, end_frame=None, saver_node=None, confirm=False)`
+- `fusion_validate_render_tool(saver_node=None, allow_overwrite=False)`
+- `fusion_render_tool(start_frame=None, end_frame=None, saver_node=None, confirm=False, allow_overwrite=False)`
 - `fusion_get_render_status_tool()`
 - `fusion_abort_render_tool(confirm=False)`
 - `fusion_validate_comp_tool()`
@@ -365,6 +407,7 @@ Batch input/keyframe/delete tools use one Fusion undo group per batch. Batch del
 Render execution requires `confirm=true`. `fusion_validate_render_tool` checks active comp state,
 Saver existence/type, absolute output path, supported file extension, missing output directory,
 overwrite risk, valid frame range, and connected Saver image input without intentionally rendering.
+Existing outputs return `OUTPUT_ALREADY_EXISTS` unless `allow_overwrite=true` is explicitly supplied.
 
 `fusion_render_tool` with a specific `saver_node` uses the canonical live-confirmed Saver transaction:
 it keeps the original Saver object, does not rewrite `Clip`, does not poll render status before
@@ -453,3 +496,19 @@ working sequence is to create an unlocked fresh comp, lock while adding `Backgro
 Saver `Clip` after creation, connect while locked, unlock, and render with `Tool=saver`. The harness
 and public `fusion_render_tool` now share that transaction; five consecutive public graph/validate/render
 cycles wrote EXR files successfully.
+
+## Troubleshooting
+
+- Fusion connection: make sure standalone Fusion Studio is open and has an active composition.
+- Python paths: include Fusion's bundled library path in `PYTHONPATH`, followed by this repo's `src`.
+- Saver paths: use absolute paths, supported extensions, existing output folders, and preferably unique folders per render.
+- Permissions: render output directories must be writable by the current macOS user.
+- Blocked renders: validate first with `fusion_validate_render_tool`; common errors are `OUTPUT_DIRECTORY_MISSING`, `OUTPUT_ALREADY_EXISTS`, `SAVER_INPUT_DISCONNECTED`, and `INVALID_RENDER_RANGE`.
+- MediaOut: standalone Fusion Studio treats `MediaOut` as Resolve-specific in this project; use `Saver` for standalone renders.
+
+## Versioning
+
+The project uses semantic versioning. The proposed first GitHub release is `0.1.0`: local Fusion
+Studio MCP control with guarded editing, graph building, diagnostics, graph export, and confirmed
+Saver-targeted rendering. Reserve `1.0.0` for broader production confidence across more Fusion/Resolve
+versions and larger real-world comps.

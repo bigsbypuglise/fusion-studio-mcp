@@ -321,10 +321,10 @@ def build_server():
         return fusion_set_saver_settings(node_name, settings)
 
     @server.tool()
-    def fusion_validate_render_tool(saver_node: str | None = None) -> dict:
+    def fusion_validate_render_tool(saver_node: str | None = None, allow_overwrite: bool = False) -> dict:
         """Validate render prerequisites without starting a render."""
 
-        return fusion_validate_render(saver_node)
+        return fusion_validate_render(saver_node, allow_overwrite=allow_overwrite)
 
     @server.tool()
     def fusion_render_tool(
@@ -332,10 +332,11 @@ def build_server():
         end_frame: float | None = None,
         saver_node: str | None = None,
         confirm: bool = False,
+        allow_overwrite: bool = False,
     ) -> dict:
         """Run a synchronous render only when confirm is true."""
 
-        return fusion_render(start_frame, end_frame, saver_node, confirm=confirm)
+        return fusion_render(start_frame, end_frame, saver_node, confirm=confirm, allow_overwrite=allow_overwrite)
 
     @server.tool()
     def fusion_get_render_status_tool() -> dict:

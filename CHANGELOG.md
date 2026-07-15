@@ -40,6 +40,10 @@
 - Updated Saver creation and graph creation to avoid Saver `AddTool` defsettings and apply `Clip` after node creation while the comp is locked.
 - Replaced the Saver-targeted render wrapper with the same canonical transaction used by the live diagnostic harness: keep the original Saver object, avoid pre-render status polling and Saver `Clip` rewrites, call one exact `comp.Render` dictionary, and confirm outputs from the Clip path on disk.
 - Removed the live render `xfail` after five consecutive public `fusion_create_graph -> fusion_validate_render -> fusion_render` cycles wrote EXR files in fresh disposable comps.
+- Added explicit overwrite protection for render validation and execution with `allow_overwrite=false` by default.
+- Expanded creatable tool validation to include Fusion's native composite operator class, live-confirming `Merge` graph creation for acceptance testing.
+- Added `scripts/setup_local.sh`, quick-start, MCP client configuration, troubleshooting notes, and semantic-versioning guidance for the proposed `0.1.0` release.
+- Live release-hardening checks confirmed one-frame EXR, three-frame EXR, PNG sequence, custom frame ranges, paths containing spaces, selected Saver rendering in a multi-Saver comp, whole-comp rendering with one and multiple Savers, and practical graph export/rebuild/render.
 
 ## 0.1.0 - 2026-07-13
 

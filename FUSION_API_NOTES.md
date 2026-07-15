@@ -139,6 +139,10 @@ Live animation-test findings:
 - `fusion_render` no longer refreshes Saver `Clip` immediately before `comp.Render(...)`; validation and render preflight are side-effect-free with respect to Saver filename state.
 - The raw reliable Saver sequence live-confirmed by `scripts/diagnose_saver_initialization.py` is: `fusion.NewComp(False, True, False)`, `comp.Lock()`, `comp.AddTool("Saver", x, y)`, set `Clip` after creation, connect image input, `comp.Unlock()`, then `comp.Render({"Start": 1, "End": 3, "Wait": True, "Tool": saver, ...})`.
 - The public `fusion_render` path now uses the same canonical Saver transaction as the diagnostic harness. It keeps the original Saver object through validation/render, calls one exact `comp.Render` dictionary, and discovers outputs from the unchanged Clip path on disk. A five-cycle public `fusion_create_graph -> fusion_validate_render -> fusion_render` regression wrote EXR files in all five fresh comps.
+- Release-hardening live checks confirmed Saver-targeted one-frame EXR, three-frame EXR, PNG sequence, custom ranges, and paths containing spaces when unique output folders are used.
+- Whole-comp `fusion_render(confirm=true)` renders all enabled connected Savers observed in the active comp. With multiple Savers, generated output reporting includes files from both Saver Clip paths. The Saver-targeted path remains the recommended default for agent workflows because it returns the canonical transaction trace and avoids ambiguity.
+- Existing output files now return `OUTPUT_ALREADY_EXISTS` from validation and render unless `allow_overwrite=true` is passed explicitly.
+- Fusion's standard `Merge` registration reports class type `131.0`, not `3.0`; this class is accepted as a creatable native composite operator. The acceptance graph uses `Merge.Background` and `Merge.Foreground` image inputs.
 - `AddTool("Saver", {"Clip": path}, x, y)` is not reliable in this environment; one diagnostic run produced an empty Clip and no output.
 - Render validation avoids `Output.GetValue()` and does not intentionally render.
 - Direct Saver input connection validation uses `Saver.Input.GetConnectedOutput()` to avoid broad graph inspection before render.
@@ -155,8 +159,9 @@ Live animation-test findings:
 - `MediaOut` remains Resolve-specific for this project.
 - Single-key deletion is supported for scalar BezierSpline animation; Point Path single-key deletion remains unsupported.
 - Keyframe/expression setters support `replace=true`, but arbitrary modifier replacement remains unsupported.
+- Adding multiple keyframes to the same input should use `fusion_batch_set_keyframes`; sequential single-key calls can be rejected by animation occupancy checks unless replacement is explicitly intended.
 - Graph rollback is best-effort. It disconnects links and deletes nodes created by the failed request; it does not restore pre-existing comp settings changed earlier in the same graph request.
-- Whole-comp rendering without a specific Saver still uses the broader guarded path and has less live coverage than Saver-targeted rendering.
+- Whole-comp rendering without a specific Saver is live-confirmed with one and two connected Savers, but Saver-targeted rendering remains the recommended default when an agent intends one specific output.
 - Ambiguous display names are rejected; callers should prefer exact input IDs from `fusion_get_node`.
 
 ## Discovery: 2026-07-13

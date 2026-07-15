@@ -174,6 +174,27 @@ Current live status:
 - The confirmed public sequence is: create an unlocked fresh comp, lock while adding `Background` and `Saver`, set Saver `Clip` after creation, connect while locked, unlock, and render with the original Saver object through `comp.Render({"Start": frame, "End": frame, "Wait": True, "Tool": saver, ...})`.
 - The previous live `xfail` was removed after five consecutive public `fusion_create_graph -> fusion_validate_render -> fusion_render` cycles wrote EXR output files under unique `/tmp/fusionmcp_public_canonical_*` folders.
 
+Release-hardening live checks should also cover:
+
+- one-frame EXR, three-frame EXR sequence, PNG sequence, custom ranges, paths containing spaces, and multiple Savers with one explicitly selected Saver
+- missing output directory, disconnected Saver, invalid range, and existing-output overwrite protection
+- whole-comp `fusion_render(confirm=true)` behavior with one Saver and multiple Savers
+- real-world acceptance graph creation/export/rebuild/save/render using `Background -> Transform -> Blur -> ColorCorrector -> Merge -> Saver`
+
+Use unique output directories for every render. Root-level `/tmp/*.exr` paths were less reliable in
+Fusion 21.0.2 than per-run folders.
+
+## Fresh Environment Setup Test
+
+To verify installation from scratch:
+
+```bash
+cd /Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP
+VENV_DIR=/tmp/fusionmcp_fresh_venv scripts/setup_local.sh
+/tmp/fusionmcp_fresh_venv/bin/python -m pytest -q
+/tmp/fusionmcp_fresh_venv/bin/python -m ruff check src tests scripts
+```
+
 ## Production Safety
 
 Do not run future write-operation tests on an important comp. Use a new disposable composition and save test outputs under `examples/` or `deliverables/test-renders/`.

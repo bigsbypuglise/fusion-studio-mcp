@@ -115,7 +115,7 @@ def fusion_set_saver_settings(node_name: str, settings: dict[str, Any]) -> dict[
     }
 
 
-def fusion_validate_render(saver_node: str | None = None) -> dict[str, Any]:
+def fusion_validate_render(saver_node: str | None = None, allow_overwrite: bool = False) -> dict[str, Any]:
     operation = "fusion_validate_render"
     comp, error = _active_comp(operation)
     if error:
@@ -128,7 +128,7 @@ def fusion_validate_render(saver_node: str | None = None) -> dict[str, Any]:
     issues: list[dict[str, Any]] = []
     warnings: list[str] = []
     for name, tool in saver_items:
-        issues.extend(_validate_saver_output(comp, name, tool))
+        issues.extend(_validate_saver_output(comp, name, tool, allow_overwrite=allow_overwrite))
         if not _saver_has_connected_image(comp, name):
             issues.append(
                 {
@@ -159,6 +159,7 @@ def fusion_render(
     end_frame: Any = None,
     saver_node: str | None = None,
     confirm: bool = False,
+    allow_overwrite: bool = False,
 ) -> dict[str, Any]:
     operation = "fusion_render"
     comp, error = _active_comp(operation)
@@ -179,7 +180,7 @@ def fusion_render(
         return frame_error
     validation: dict[str, Any] | None = None
     if saver_node is None:
-        validation = fusion_validate_render(saver_node)
+        validation = fusion_validate_render(saver_node, allow_overwrite=allow_overwrite)
         if not validation.get("success"):
             return failure(
                 operation=operation,
@@ -195,6 +196,7 @@ def fusion_render(
         "end_frame": end,
         "saver_node": saver_node,
         "confirm": confirm,
+        "allow_overwrite": allow_overwrite,
         "validation": "skipped_for_saver_target" if saver_node else plain_value(validation),
     }
     try:
@@ -202,6 +204,21 @@ def fusion_render(
             _internal_id, target_tool = _find_tool(comp, saver_node)
             if not target_tool:
                 raise RuntimeError(f"Saver {saver_node!r} was not found.")
+            if safe_call(target_tool, "GetAttrs", "TOOLS_RegID") != "Saver":
+                raise RuntimeError(f"Node {saver_node!r} is not a Saver.")
+            existing_outputs = _existing_outputs_for_tool(target_tool)
+            if existing_outputs and not allow_overwrite:
+                return failure(
+                    operation=operation,
+                    error_code="OUTPUT_ALREADY_EXISTS",
+                    error_message="Saver output files already exist and allow_overwrite is false.",
+                    likely_cause="Rendering would overwrite an existing sequence or file.",
+                    suggested_fix="Choose a fresh output folder or retry with allow_overwrite=true.",
+                ) | {
+                    "previous_state": previous,
+                    "requested_state": requested,
+                    "existing_outputs": existing_outputs,
+                }
             transaction = _canonical_saver_render_transaction(comp, target_tool, start, end)
             result = transaction["render_result"]
             generated = transaction["generated_outputs"]
@@ -378,7 +395,7 @@ def _target_savers(comp: Any, saver_node: str | None) -> list[tuple[str, Any]] |
     return savers
 
 
-def _validate_saver_output(comp: Any, name: str, tool: Any) -> list[dict[str, Any]]:
+def _validate_saver_output(comp: Any, name: str, tool: Any, *, allow_overwrite: bool = False) -> list[dict[str, Any]]:
     del comp
     clip = safe_call(tool, "GetInput", "Clip")
     issues: list[dict[str, Any]] = []
@@ -392,6 +409,18 @@ def _validate_saver_output(comp: Any, name: str, tool: Any) -> list[dict[str, An
         issues.append({"severity": "error", "error_code": "OUTPUT_DIRECTORY_MISSING", "node_name": name, "path": str(path.parent), "message": "Saver output directory does not exist."})
     if path.suffix.lower() not in SUPPORTED_RENDER_EXTENSIONS:
         issues.append({"severity": "error", "error_code": "UNSUPPORTED_RENDER_FORMAT", "node_name": name, "extension": path.suffix, "message": "Saver Clip extension is not in the supported render allowlist."})
+    existing_outputs = _existing_outputs_for_clip(path)
+    if existing_outputs and not allow_overwrite:
+        issues.append(
+            {
+                "severity": "error",
+                "error_code": "OUTPUT_ALREADY_EXISTS",
+                "node_name": name,
+                "path": str(path),
+                "existing_outputs": existing_outputs,
+                "message": "Saver output files already exist and allow_overwrite is false.",
+            }
+        )
     return issues
 
 
@@ -437,11 +466,23 @@ def _existing_outputs_for_targets(comp: Any, saver_node: str | None) -> list[str
         clip = safe_call(tool, "GetInput", "Clip")
         if not isinstance(clip, str) or not clip:
             continue
-        path = Path(clip).expanduser()
-        if path.exists():
-            existing.append(str(path))
-        if path.suffix:
-            existing.extend(str(item) for item in path.parent.glob(f"{path.stem}*{path.suffix}") if item.exists())
+        existing.extend(_existing_outputs_for_clip(Path(clip).expanduser()))
+    return sorted(set(existing))
+
+
+def _existing_outputs_for_tool(tool: Any) -> list[str]:
+    clip = safe_call(tool, "GetInput", "Clip")
+    if not isinstance(clip, str) or not clip:
+        return []
+    return _existing_outputs_for_clip(Path(clip).expanduser())
+
+
+def _existing_outputs_for_clip(path: Path) -> list[str]:
+    existing: list[str] = []
+    if path.exists():
+        existing.append(str(path))
+    if path.suffix and path.parent.exists():
+        existing.extend(str(item) for item in path.parent.glob(f"{path.stem}*{path.suffix}") if item.exists())
     return sorted(set(existing))
 
 

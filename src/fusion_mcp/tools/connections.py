@@ -31,7 +31,7 @@ from fusion_mcp.tools.editing import (
 )
 
 
-VALID_TOOL_CLASS_TYPES = {3.0, 11.0, 19.0}
+VALID_TOOL_CLASS_TYPES = {3.0, 11.0, 19.0, 131.0}
 def _tool_registry(tool_id: str) -> dict[str, Any] | None:
     fusion = connect_to_fusion()
     if not fusion:

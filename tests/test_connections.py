@@ -196,6 +196,25 @@ def test_create_node_success(monkeypatch) -> None:
     assert comp.end_undo_count == 1
 
 
+def test_create_native_composite_operator_class(monkeypatch) -> None:
+    set_active_comp(monkeypatch, FakeComp())
+    monkeypatch.setattr(
+        connections,
+        "_tool_registry",
+        lambda tool_id: {
+            "REGS_ID": tool_id,
+            "REGS_Name": tool_id,
+            "REGI_ClassType": 131.0,
+            "REGB_Hide": False,
+        },
+    )
+
+    response = connections.fusion_create_node("Merge", name="MergeCreated")
+
+    assert response["success"] is True
+    assert response["node_name"] == "MergeCreated"
+
+
 def test_create_node_applies_settings(monkeypatch) -> None:
     set_active_comp(monkeypatch, FakeComp())
 

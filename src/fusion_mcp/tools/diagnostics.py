@@ -15,7 +15,7 @@ from fusion_mcp.fusion_connection import (
     safe_call,
 )
 from fusion_mcp.tools.animation import _animation_state
-from fusion_mcp.tools.connections import _connection_edges, _tool_registry
+from fusion_mcp.tools.connections import VALID_TOOL_CLASS_TYPES, _connection_edges, _tool_registry
 from fusion_mcp.tools.editing import _active_comp, _find_input, _find_tool
 from fusion_mcp.tools.render import _validate_comp_range, _validate_saver_output
 
@@ -180,7 +180,7 @@ def fusion_get_tool_catalog(search: str | None = None) -> dict[str, Any]:
                 "name": attrs.get("REGS_Name"),
                 "ui_name": attrs.get("REGS_UIName"),
                 "class_type": attrs.get("REGI_ClassType"),
-                "creatable": attrs.get("REGI_ClassType") in {3.0, 11.0, 19.0},
+                "creatable": attrs.get("REGI_ClassType") in VALID_TOOL_CLASS_TYPES,
                 "attrs": compact_attrs(attrs, ("REG",)),
             }
         )
