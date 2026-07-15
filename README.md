@@ -73,6 +73,10 @@ python scripts/test_fusion_connection.py
 python -m fusion_mcp.server
 ```
 
+`python -m fusion_mcp.server` is a stdio MCP server entrypoint. It is meant to be launched by an MCP
+client; when run directly in a plain terminal without a client attached, it may exit cleanly after
+stdin closes. Use `scripts/test_fusion_connection.py` for a standalone connection smoke test.
+
 macOS MCP client example:
 
 ```json
@@ -119,6 +123,7 @@ Create and install the local environment from PowerShell:
 ```powershell
 cd C:\path\to\fusion-studio-mcp
 .\scripts\setup_local.ps1 -Python py -PythonArgs "-3.11"
+.\.venv\Scripts\Activate.ps1
 ```
 
 If PowerShell blocks the script, run it for the current process only:
@@ -141,10 +146,14 @@ python -m pip install -e .[dev]
 Start Fusion Studio, create or open a disposable composition, then run from PowerShell:
 
 ```powershell
+.\.venv\Scripts\Activate.ps1
 $env:PYTHONPATH = "C:\Program Files\Blackmagic Design\Fusion 21;C:\path\to\fusion-studio-mcp\src"
 .\.venv\Scripts\python.exe .\scripts\test_fusion_connection.py
 .\.venv\Scripts\python.exe -m fusion_mcp.server
 ```
+
+As on macOS, the server command is intended to be launched by an MCP client over stdio. If it is run
+manually in a shell without a client attached, it may exit when stdin closes.
 
 Windows MCP client example:
 

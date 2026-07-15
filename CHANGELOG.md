@@ -46,6 +46,7 @@
 - Live release-hardening checks confirmed one-frame EXR, three-frame EXR, PNG sequence, custom frame ranges, paths containing spaces, selected Saver rendering in a multi-Saver comp, whole-comp rendering with one and multiple Savers, and practical graph export/rebuild/render.
 - Added `RELEASE_NOTES.md` for `v0.1.0` and completed post-restart validation after a manual Fusion Studio restart.
 - Split installation docs into macOS and Windows sections and added `scripts/setup_local.ps1` for documented Windows setup.
+- Clarified that the MCP server command is a stdio entrypoint intended for MCP clients and may exit when run directly without a client attached.
 
 ## 0.1.0 - 2026-07-13
 
