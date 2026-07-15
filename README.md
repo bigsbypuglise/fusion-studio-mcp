@@ -28,51 +28,52 @@ This project starts conservatively: prove the Fusion connection first, then expo
   `/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries`
 - Python MCP SDK for server mode
 
-## Setup
+## Installation
 
-Run the local setup script:
+The macOS workflow below has been live-tested with Fusion Studio 21.0.2. The Windows workflow is
+documented for equivalent Fusion Studio installs, but still needs clean-machine validation on Windows.
+
+### macOS
+
+Supported live-tested environment:
+
+- Blackmagic Fusion Studio 21.0.2
+- Python 3.11+
+- Confirmed app path: `/Applications/Blackmagic Fusion 21/Fusion.app`
+- Confirmed scripting library path: `/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries`
+
+Install Python with Homebrew if needed:
+
+```bash
+brew install python@3.11
+```
+
+Create and install the local environment:
 
 ```bash
 cd /Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP
-scripts/setup_local.sh
+PYTHON_BIN=/opt/homebrew/bin/python3.11 scripts/setup_local.sh
 ```
 
-Or create a local virtual environment manually:
+Or do it manually:
 
 ```bash
 cd /Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP
 python3 -m venv .venv
-.venv/bin/python -m pip install --upgrade pip
-.venv/bin/python -m pip install -e '.[dev]'
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -e '.[dev]'
 ```
 
-Set `PYTHONPATH` when running live Fusion probes so Python can import Fusion's bundled
-`fusionscript.so`:
+Start Fusion Studio, create or open a disposable composition, then run:
 
 ```bash
 export PYTHONPATH="/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:src"
+python scripts/test_fusion_connection.py
+python -m fusion_mcp.server
 ```
 
-## Quick Start
-
-1. Open standalone Fusion Studio.
-2. Create or switch to a disposable composition.
-3. Install locally with `scripts/setup_local.sh`.
-4. Run the connection smoke test:
-
-```bash
-PYTHONPATH="/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:src" .venv/bin/python scripts/test_fusion_connection.py
-```
-
-5. Start the MCP server:
-
-```bash
-PYTHONPATH="/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries:src" .venv/bin/python -m fusion_mcp.server
-```
-
-## MCP Client Configuration
-
-Example local MCP client config:
+macOS MCP client example:
 
 ```json
 {
@@ -87,6 +88,88 @@ Example local MCP client config:
   }
 }
 ```
+
+macOS troubleshooting:
+
+- If Fusion is closed or no comp is active, connection tools return `FUSION_NOT_RUNNING` or `NO_ACTIVE_COMP`.
+- If `fusionscript` cannot import, confirm `PYTHONPATH` includes Fusion's `Contents/Libraries` path.
+- macOS may show security prompts the first time tools communicate with another app. Allow Fusion and the terminal/MCP client to communicate locally.
+- Use unique absolute output folders for Saver renders to avoid overwrite protection and Fusion filename edge cases.
+
+### Windows
+
+Documented target environment:
+
+- Blackmagic Fusion Studio 21.0.2 or compatible
+- Python 3.11+
+- Common app path: `C:\Program Files\Blackmagic Design\Fusion 21\Fusion.exe`
+- Common scripting library path: `C:\Program Files\Blackmagic Design\Fusion 21`
+
+Install Python from <https://www.python.org/downloads/windows/> and enable "Add python.exe to PATH",
+or install with `winget`:
+
+```powershell
+winget install Python.Python.3.11
+python --version
+py -3.11 --version
+```
+
+Create and install the local environment from PowerShell:
+
+```powershell
+cd C:\path\to\fusion-studio-mcp
+.\scripts\setup_local.ps1 -Python py -PythonArgs "-3.11"
+```
+
+If PowerShell blocks the script, run it for the current process only:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\scripts\setup_local.ps1 -Python py -PythonArgs "-3.11"
+```
+
+Manual Command Prompt setup:
+
+```bat
+cd C:\path\to\fusion-studio-mcp
+py -3.11 -m venv .venv
+.venv\Scripts\activate.bat
+python -m pip install --upgrade pip
+python -m pip install -e .[dev]
+```
+
+Start Fusion Studio, create or open a disposable composition, then run from PowerShell:
+
+```powershell
+$env:PYTHONPATH = "C:\Program Files\Blackmagic Design\Fusion 21;C:\path\to\fusion-studio-mcp\src"
+.\.venv\Scripts\python.exe .\scripts\test_fusion_connection.py
+.\.venv\Scripts\python.exe -m fusion_mcp.server
+```
+
+Windows MCP client example:
+
+```json
+{
+  "mcpServers": {
+    "fusion-studio": {
+      "command": "C:\\path\\to\\fusion-studio-mcp\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "fusion_mcp.server"],
+      "env": {
+        "PYTHONPATH": "C:\\Program Files\\Blackmagic Design\\Fusion 21;C:\\path\\to\\fusion-studio-mcp\\src"
+      }
+    }
+  }
+}
+```
+
+Windows troubleshooting:
+
+- These Windows steps are documented but not yet live-validated on a clean Windows machine.
+- If `python` is not found, use `py -3.11` or reinstall Python with PATH integration enabled.
+- If `fusionscript` cannot import, verify the Fusion install path and add its scripting directory to `PYTHONPATH`.
+- Quote paths with spaces in PowerShell and JSON; use doubled backslashes in JSON strings.
+- If connection fails, confirm Fusion Studio is open, not blocked by Windows security prompts, and has an active composition.
+- Use absolute Saver output paths in writable folders, and prefer unique output folders per render.
 
 ## Quick Connection Test
 

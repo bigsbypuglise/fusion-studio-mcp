@@ -190,10 +190,15 @@ To verify installation from scratch:
 
 ```bash
 cd /Volumes/OpenClawDrive/OpenClaw/projects/2026-07-13_FusionMCP
-VENV_DIR=/tmp/fusionmcp_fresh_venv scripts/setup_local.sh
+PYTHON_BIN=/opt/homebrew/bin/python3.11 VENV_DIR=/tmp/fusionmcp_fresh_venv scripts/setup_local.sh
 /tmp/fusionmcp_fresh_venv/bin/python -m pytest -q
 /tmp/fusionmcp_fresh_venv/bin/python -m ruff check src tests scripts
 ```
+
+macOS setup is live-tested with Fusion Studio 21.0.2 at
+`/Applications/Blackmagic Fusion 21/Fusion.app`. Windows setup is documented in `README.md` and
+`scripts/setup_local.ps1`, but still requires clean-machine Windows validation before it should be
+described as live-tested.
 
 ## Production Safety
 

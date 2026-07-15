@@ -45,6 +45,7 @@
 - Added `scripts/setup_local.sh`, quick-start, MCP client configuration, troubleshooting notes, and semantic-versioning guidance for the proposed `0.1.0` release.
 - Live release-hardening checks confirmed one-frame EXR, three-frame EXR, PNG sequence, custom frame ranges, paths containing spaces, selected Saver rendering in a multi-Saver comp, whole-comp rendering with one and multiple Savers, and practical graph export/rebuild/render.
 - Added `RELEASE_NOTES.md` for `v0.1.0` and completed post-restart validation after a manual Fusion Studio restart.
+- Split installation docs into macOS and Windows sections and added `scripts/setup_local.ps1` for documented Windows setup.
 
 ## 0.1.0 - 2026-07-13
 
