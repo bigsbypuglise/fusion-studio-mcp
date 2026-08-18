@@ -23,7 +23,7 @@ This project starts conservatively: prove the Fusion connection first, then expo
 
 - macOS
 - Blackmagic Fusion Studio 21.0.2 or compatible
-- Python 3.11+ recommended
+- Python 3.11+ required (`requires-python = ">=3.11"`); macOS's built-in Python 3.9 is too old
 - Fusion's bundled scripting library path available:
   `/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries`
 - Python MCP SDK for server mode

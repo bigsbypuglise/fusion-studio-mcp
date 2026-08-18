@@ -9,7 +9,7 @@ description = "Local MCP server for standalone Blackmagic Fusion Studio scriptin
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-  "mcp>=1.0.0",
+  "mcp>=1.0.0,<2",
 ]
 
 [project.optional-dependencies]
