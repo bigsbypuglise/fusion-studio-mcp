@@ -589,6 +589,20 @@ Saver `Clip` after creation, connect while locked, unlock, and render with `Tool
 and public `fusion_render_tool` now share that transaction; five consecutive public graph/validate/render
 cycles wrote EXR files successfully.
 
+## Logging
+
+The server logs to `fusion_mcp.log` inside a per-user directory, never to stdout (stdout carries
+MCP traffic):
+
+- Windows: `%LOCALAPPDATA%\fusion-studio-mcp\logs`
+- macOS: `~/Library/Logs/fusion-studio-mcp`
+- Linux: `$XDG_STATE_HOME/fusion-studio-mcp/logs` (or `~/.local/state/fusion-studio-mcp/logs`)
+
+Set `FUSION_MCP_LOG_DIR` to an absolute path to override the location. If the directory cannot be
+created, the server logs to stderr and keeps running instead of exiting. Earlier versions defaulted
+to a relative `logs/` folder, which crashed on startup when an MCP client launched the server from
+an unwritable working directory.
+
 ## Troubleshooting
 
 - Fusion connection: make sure standalone Fusion Studio is open and has an active composition.
@@ -597,6 +611,7 @@ cycles wrote EXR files successfully.
 - Permissions: render output directories must be writable by the current macOS user.
 - Blocked renders: validate first with `fusion_validate_render_tool`; common errors are `OUTPUT_DIRECTORY_MISSING`, `OUTPUT_ALREADY_EXISTS`, `SAVER_INPUT_DISCONNECTED`, and `INVALID_RENDER_RANGE`.
 - MediaOut: standalone Fusion Studio treats `MediaOut` as Resolve-specific in this project; use `Saver` for standalone renders.
+- Server disconnects immediately in Claude Desktop: check the client's server log for a `PermissionError` on `logs`. Upgrade past `0.1.1`, or set `FUSION_MCP_LOG_DIR` to a writable absolute path in the server's `env`.
 
 ## Versioning
 

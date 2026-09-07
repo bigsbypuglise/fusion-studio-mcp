@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from fusion_mcp.tools import batch, composition, connections
@@ -61,7 +62,8 @@ def test_composition_range_frame_and_save(monkeypatch) -> None:
     assert frame_response["confirmed_state"]["frame"] == 12.0
     assert settings["settings"]["current_time"] == 12.0
     assert save_response["success"] is True
-    assert path_response["path"] == "/tmp/mock.comp"
+    # Compare as paths: the library normalizes separators, so a string compare fails on Windows.
+    assert Path(path_response["path"]) == Path("/tmp/mock.comp")
     assert comp.start_undo_count == 3
     assert comp.end_undo_count == 3
 

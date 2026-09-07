@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Fixed a startup crash when an MCP client launches the server from an unwritable working
+  directory: logging no longer defaults to a relative `logs/` folder. The default is now a per-user
+  directory (`%LOCALAPPDATA%\fusion-studio-mcp\logs`, `~/Library/Logs/fusion-studio-mcp`, or
+  `$XDG_STATE_HOME/fusion-studio-mcp/logs`), and the server falls back to stderr instead of exiting
+  if the directory cannot be created. `FUSION_MCP_LOG_DIR` still overrides the location.
+- Added unit tests for log directory resolution and the stderr fallback.
+- Fixed `test_composition_range_frame_and_save` failing on Windows because it compared a
+  normalized path against a POSIX string.
+- Added the Windows install guide and Windows clean-machine acceptance test report from 2026-07-14.
+
 ## 0.1.1 - 2026-07-14
 
 - Bumped package metadata to `0.1.1` for the private clean-machine acceptance patch release.
