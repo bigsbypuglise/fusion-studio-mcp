@@ -148,6 +148,63 @@ Live animation-test findings:
 - Direct Saver input connection validation uses `Saver.Input.GetConnectedOutput()` to avoid broad graph inspection before render.
 - `fusion_export_graph_tool` exports `fusionmcp.graph.v1` with exact tool IDs, exact input IDs, FlowView positions, Image connections, safe scalar/string/FuID/Clip settings, and native keyframes where safely readable.
 
+## Confirmed Fusion 21.2 Mask/Tracker Behavior (Phase 0 probe): 2026-12-10
+
+Machine: Windows 11 x64, standalone Fusion Studio **21.2** (`FUSIONS_Version`), Python 3.12 from the repo venv, `FUSION_SCRIPT_LIB=C:\Program Files\Blackmagic Design\Fusion 21` (contains `fusionscript.pyd`). Reproduce with `scripts/probe_masks_trackers.py`; raw results in `logs/probe_2026-12-10.json`. Every claim marked render-verified was checked by rendering a PNG through the canonical Saver transaction and measuring pixels, not by read-back alone.
+
+### Capability table
+
+| Capability | Status | Route that works | Evidence |
+|---|---|---|---|
+| Studio-only tools instantiate (Magic Mask, Camera Tracker, Surface Tracker, Planar Tracker) | scriptable | `AddTool(id)` returns a tool for all four, so this is a Studio licence | `environment` case |
+| Shape masks with scalar params (Ellipse, Rectangle, Triangle) | scriptable | `AddTool` + `SetInput` (Width, Height, Center, SoftEdge, PaintMode FuID, Invert…) | `mask_chain` render-verified |
+| Polygon mask points, static | scriptable | drop the auto `BezierSpline` (`Polyline.ConnectTo()`), then `SetInput("Polyline", {"Closed": True, "Points": {1: {"X","Y","LX","LY","RX","RY"}, …}})` | alpha coverage 0.2500 vs 0.25 |
+| Polygon mask points, animated | scriptable | `PolylineMask` arrives with a `BezierSpline` on `Polyline`; `tool.Polyline[frame] = {...}` keys a shape; `tool.Polyline[f]` reads the interpolated shape | coverage 0.04 / 0.16 / 0.36 at frames 0/10/20, exact |
+| B-spline mask points | settings-only | direct `SetInput` returns True but renders nothing (read-back is an opaque object); `tool.LoadSettings()` with `{"__ctor": "BSplinePolyline", "Closed": True, "Points": {i: {"X","Y"}}}` works | coverage 0.0 direct vs 0.169 via settings |
+| Mask → image `EffectMask` and mask → mask chaining | scriptable | `target.EffectMask.ConnectTo(mask.Mask)`; `PaintMode` FuID (`Subtract`, …) applies | rect minus ellipse coverage 0.19415 vs 0.19415 analytic |
+| Point / Number output links (Connect To → Tracker Steady Position etc.) | scriptable | `xf.Center.ConnectTo(tracker.SteadyPosition)`, `xf.Angle.ConnectTo(tracker.SteadyAngle)` | `link_outputs` case |
+| Settings round-trip (`SaveSettings` → `LoadSettings`) | scriptable, **needs bridge fix** | `SaveSettings()` from Python fails with `NameError: OrderedDict` and returns `{"Tools": None}` unless `builtins.OrderedDict = collections.OrderedDict` is set first | 9 of 10 tool types identical after round-trip; MultiPoly differs (renamed sub-shape modifiers), needs a closer look in Phase 2 |
+| Action buttons (Track Forward, Track To End, Auto Track, Solve…) | scriptable with a specific recipe | `comp.SetActiveTool(tool)`, `comp.CurrentFrame.ViewOn(tool, 1)`, then `tool.SetInput(button_id, 1, time)`. Poll `COMPB_Rendering` until False. The fusion action system (`fusion.ActionManager.GetActions()`, 1121 actions) has no tracking actions | see notes below |
+| Point Tracker (classic pattern) tracking | scriptable | `SetInput("AddPointTracker", 1, 0)`, disable slot 1, set `PatternCenter2/PatternWidth2/PatternHeight2/SearchWidth2/SearchHeight2` with a time arg, recipe above with `TrackForward` | mean error **0.008 px**, max 0.011 px vs ground truth over 21 frames |
+| Point Tracker IntelliTrack slot (default slot 1 in 21.2) | UI-only for now | the same recipe starts a render that never completes and wedges Fusion's render queue until restart | `risky_intellitrack` case (opt-in) |
+| Reading tracked paths | scriptable | `TrackedCenterN` is driven by a `PolyPath` (`<Tracker>Point<N>Path`, Source `Position`) whose `Displacement` is a `BezierSpline`; `tool.TrackedCenterN[frame]` returns `{1: x, 2: y, 3: 0}` | `tracker_point_track` case |
+| Writing tracked paths (external tracker import) | settings-only | `AddModifier("TrackedCenter1", "PolyPath")` returns False; `LoadSettings` only updates path modifiers that already exist; `comp.Paste()` of the whole tracker table (Tracker + PolyPath with per-frame `PolyLine` points, centre-relative, + displacement spline 0→1) creates a new Tracker whose path reads back exactly | max error 1e-16 |
+| Planar Tracker track region | scriptable | `SetInput("Pattern.Polygon", polyline, 0)` (same dict as masks) | read-back 4 points |
+| Planar Tracker tracking | scriptable with recipe | `TrackerType = "Point"`, recipe above with `TrackToEnd`; track data lands in a `<name>Track` modifier on the `Track` (Matrix) input | 21 frames in 0.7 s; accuracy not yet measured (needs textured footage, Phase 3) |
+| Camera Tracker Auto Track | scriptable with recipe | image input is `ImageToTrack` (not `Input`); recipe with `AutoTrack` runs | console: tracking ran; synthetic square gave no usable features |
+| Camera Tracker Solve | blocked by dialog when no tracks | `DoSolve` with no tracks opened a modal window titled `CameraTracker1` and froze the bridge | needs real footage before judging |
+| Magic Mask node + settings | scriptable | `AddTool("MagicMask")`; `Mode` (Faster/Better), `StrokeMode` (Add/Sub/Select), matte finesse sliders, track/cache buttons all exposed | `magic_mask_inspect` case |
+| Magic Mask point/stroke placement | unknown, needs fixture | `Strokes` is an opaque `MagicMaskStrokes` value; empty one saves as `{"__ctor": "MagicMaskStrokes"}`. Need Anj's hand-built Magic Mask comp to learn the stored form | — |
+| Magic Mask tracking | not yet tried | same buttons as Tracker; will try the recipe once strokes can be written | — |
+| Surface Tracker | instantiates, run untested | native `SurfaceTracker` (not an OFX ID); data inputs `BoundaryCollection`, `FuTriMesh`, `WarpableCanvas`, `PinnableCanvas` | `schemas` case |
+| Mocha Pro OFX | present | `ofx.com.borisfx.ofx.mochaPro` is installed here; a possible planar fallback, not probed | `registry` case |
+
+### Exact registry IDs (Fusion 21.2)
+
+`PolylineMask` (Polygon), `BSplineMask`, `EllipseMask`, `RectangleMask`, `TriangleMask`, `MultiPoly`, `BitmapMask`, `WandMask`, `RangesMask`, `PaintMask`, `Tracker`, `Dimension.PlanarTracker`, `Dimension.PlanarTransform`, `Dimension.CameraTracker`, `SurfaceTracker`, `MagicMask`. Modifiers: `BezierSpline`, `PolyPath`, `XYPath`, `Path`. Two registry entries have non-UTF-8 names (one is `TrackImport`, shown as "Tracks…") and raise `UnicodeDecodeError` from `GetAttrs()`; registry walkers must catch that.
+
+### Coordinate conventions confirmed by rendering
+
+- Polygon/B-spline points are centre-relative: X is a fraction of image width, Y a fraction of image height (a ±0.25 square covers exactly 25% of a 16:9 frame).
+- `RectangleMask.Height` is height-relative; `EllipseMask.Height` is width-relative (aspect-corrected). Probe tests that use both must account for it.
+- Tracker `PatternCenterN`/`TrackedCenterN` use 0..1 image coordinates; the `PolyPath` points behind them are centre-relative (`x - 0.5`).
+
+### Button-trigger notes (important for the job model)
+
+- Without the time argument, `SetInput("TrackForward", 1)` starts a render with range `(-2000000000 .. end)`: Fusion reads the button's notify time as the start frame and it is undefined. Fusion then shows `COMPB_Rendering = True` forever; `StopTracking`, `AbortRender()` and new renders all queue behind it until Fusion is restarted.
+- With the time argument but without `ViewOn(tool)`, the range is right (`0 .. 20`) but no frame is ever processed. Viewing the tool in a viewer is what lets the interactive track run.
+- `comp.Execute(lua)` setting `tool.TrackForward = 1` behaves exactly like the Python call; Lua gives no extra reach here.
+- Modal dialogs raised by a tool (seen: `PlanarTracker1` with the default Hybrid tracker type, `CameraTracker1` on Solve with no tracks) block every scripting call. They show up as top-level Fusion windows titled with the tool name, so on Windows the MCP can detect them with `EnumWindows` and report a `BLOCKED_BY_DIALOG` error instead of hanging. The probe does this in `fusion_dialog_windows()`.
+- Comp console text is readable from script with `comp.GetConsoleHistory(1)`; "Render completed successfully" / "ERROR: Render failed" lines are the best completion signal for track jobs.
+
+### Not yet known (needs Anj or later phases)
+
+- Magic Mask stroke data format and whether scripted strokes + `TrackForward` produce a matte (needs a hand-built fixture comp).
+- Why IntelliTrack stalls under scripting.
+- Camera Tracker solve on real footage, and export (`RunExporter`).
+- Surface Tracker track run.
+- Planar track accuracy (Phase 3 synthetic textured clip).
+
 ## Current Write API Limits
 
 - No render-triggering output reads are used.

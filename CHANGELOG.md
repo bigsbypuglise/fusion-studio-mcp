@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased - v0.2 Phase 0 (masks, trackers, Magic Mask discovery) - 2026-12-10
+
+- Added `scripts/probe_masks_trackers.py`, a subprocess-isolated live probe for masks, Tracker,
+  Planar Tracker, Camera Tracker, Surface Tracker and Magic Mask in Fusion Studio 21.2. Each case
+  runs in a fresh disposable comp, times out instead of hanging, and on Windows reports modal
+  Fusion dialogs that block the scripting bridge.
+- Recorded the Phase 0 capability table in `FUSION_API_NOTES.md` and the raw probe report in
+  `logs/probe_2026-12-10.json`. Polygon masks (static and keyed), B-spline masks (settings route),
+  mask chains, Point/Number output links and scripted point tracking are render-verified.
+- No MCP tools changed in this phase.
+
 ## Unreleased - 2026-07-15
 
 - Added a prominent Claude Desktop macOS installation path for artists and non-developers.
