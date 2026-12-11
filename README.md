@@ -26,6 +26,9 @@ This project starts conservatively: prove the Fusion connection first, then expo
 - v0.3.0 Phase 3 (2026-12-10): Tracker and Planar Tracker tools (pattern-point tracking, paths,
   match move / stabilise / corner positioning, planar track, steady, corner pin, PlanarTransform,
   track data), render-verified on Fusion Studio 21.2
+- v0.4.0 Phase 4 (2026-12-10): Magic Mask (points, track, status, matte finesse), Camera Tracker
+  (auto track, solve, solve report, scene export) and Surface Tracker creation; 3D nodes and 3D
+  scene links in `fusion_create_node` / `fusion_connect_nodes`. Render-verified on Fusion Studio 21.2
 
 ## Requirements
 
@@ -464,9 +467,11 @@ settings are reported, and failed settings include per-input error codes. `Saver
 Clip path through `settings={"Clip": "/path/to/output.exr"}` and no longer needs the placeholder when
 that setting is supplied.
 
-Connection editing is currently scoped to Image flow links. The tool layer rejects modifier,
+Connection editing is scoped to Image and 3D scene (`DataType3D`) flow links, plus an image into a
+3D material input (`MtlGraph3D`), which Fusion uses as the texture. The tool layer rejects modifier,
 expression, mask, and scalar links with explicit socket metadata instead of pretending they are
-ordinary image pipes.
+ordinary image pipes. `fusion_create_node` creates 2D tools and the 3D nodes (Shape3D, ImagePlane3D,
+Cube3D, PointCloud3D, Text3D, Merge3D, Camera3D, Renderer3D, Transform3D, ...).
 
 Safety behavior:
 
@@ -669,6 +674,45 @@ Stabilization, not verified from scripts); IntelliTrack slots are never created 
 for tracking; a path can be rewritten only where one exists (`fusion_tracker_create` with
 `path` covers new points).
 
+## Magic Mask, Camera Tracker and Surface Tracker (v0.4 Phase 4)
+
+These are Fusion Studio tools. Coordinates are 0..1 image coordinates, origin bottom left.
+
+Magic Mask:
+
+- `fusion_magic_mask_create(source_node, points=[{x, y, positive}], quality="better",
+  reference_frame, matte_finesse={...})`: each point is a stroke at the reference frame, positive
+  on the object, negative to exclude.
+- `fusion_magic_mask_track(node, direction="forward" | "reverse" | "forward_then_reverse" |
+  "one_frame_fwd" | "one_frame_back", confirm=true)` runs as a job; the one-frame directions step
+  one frame from the current frame. `fusion_magic_mask_status` reports the strokes and the tracked
+  frame range (Fusion does not save the start of the range after a reverse track, so it reads 0;
+  the track result's `rendered_range` shows what that track rendered).
+- `fusion_magic_mask_set_finesse(node, {blur, erode_dilate, gamma, low, high, ...})` changes the
+  tracked matte with no re-track.
+
+Camera Tracker:
+
+- `fusion_camera_tracker_create(source_node, focal_length_mm, film_gate, aperture_w_in,
+  aperture_h_in, mask_node)`; the mask goes on TrackMask (white = area to track).
+- `fusion_camera_tracker_auto_track(node, confirm=true)`, then `fusion_camera_tracker_solve(node,
+  confirm=true)`. Solve is refused with fewer than 8 usable tracks: on 21.2 a solve without tracks
+  opens a dialog that freezes the scripting bridge.
+- `fusion_camera_tracker_get_solve_report(node, sample_every=5)`: track counts and lengths, average
+  solve error (px), converged, locators, focal length, lens, seed frames, and the solved camera
+  path. Aim for an average solve error under 1 px.
+- `fusion_camera_tracker_export_scene(node, include={camera, image_plane, point_cloud,
+  ground_plane, renderer, lens_distort})` presses Fusion's Export: an animated Camera3D,
+  PointCloud3D, ground plane, LensDistort, Merge3D and Renderer3D. A second export builds a second
+  set, so it needs `new_export=true`.
+
+Surface Tracker:
+
+- `fusion_surface_tracker_create(source_node, boundary=[{x, y}, ...], overlay_node, quality)`
+  builds the tracker with its boundary. Tracking it is UI-only on Fusion 21.2: the track buttons
+  return success from a script and track nothing, so they are not allow-listed. Select the node
+  and press Track Forward in Fusion's Inspector.
+
 ## Testing
 
 Run unit tests and lint:
@@ -722,7 +766,8 @@ cycles wrote EXR files successfully.
 
 ## Versioning
 
-The project uses semantic versioning. The current release is `0.3.0`: v0.1 control (guarded
+The project uses semantic versioning. The current release is `0.4.0`: v0.1 control (guarded
 editing, graph building, diagnostics, graph export, Saver-targeted rendering), the v0.2
-settings, button/job, preview-render and mask tools, and the v0.3 Tracker and Planar Tracker tools. Reserve `1.0.0` for broader production
+settings, button/job, preview-render and mask tools, the v0.3 Tracker and Planar Tracker tools, and
+the v0.4 Magic Mask, Camera Tracker and Surface Tracker tools. Reserve `1.0.0` for broader production
 confidence across more Fusion/Resolve versions and larger real-world comps.

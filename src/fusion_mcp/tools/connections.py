@@ -32,7 +32,14 @@ from fusion_mcp.tools.editing import (
 
 
 # 3 filters/trackers, 11 creators/Loader, 19 Saver, 35 masks (live-confirmed on 21.2), 131 other flow tools.
-VALID_TOOL_CLASS_TYPES = {3.0, 11.0, 19.0, 35.0, 131.0}
+# 3D nodes (live-confirmed on 21.2, Phase 4): 2051 operators (Renderer3D, Transform3D, Locator3D),
+# 2059 geometry creators (Shape3D, ImagePlane3D, Cube3D, PointCloud3D, Text3D), 2307 Merge3D,
+# 2951179 Camera3D.
+VALID_TOOL_CLASS_TYPES = {3.0, 11.0, 19.0, 35.0, 131.0, 2051.0, 2059.0, 2307.0, 2951179.0}
+# Image and 3D scene links are edited; Fusion also takes an image straight into a 3D material
+# input (MtlGraph3D) and uses it as the diffuse texture (live 21.2).
+LINKABLE_TYPES = {"Image", "DataType3D"}
+IMAGE_TO_MATERIAL = ("Image", "MtlGraph3D")
 def _tool_registry(tool_id: str) -> dict[str, Any] | None:
     fusion = connect_to_fusion()
     if not fusion:
@@ -455,7 +462,7 @@ def fusion_connect_nodes(
 
     source_type = output_attrs.get("OUTS_DataType")
     target_type = input_attrs.get("INPS_DataType")
-    if source_type != target_type:
+    if source_type != target_type and (source_type, target_type) != IMAGE_TO_MATERIAL:
         return failure(
             operation=operation,
             error_code="INCOMPATIBLE_SOCKET_TYPES",
@@ -467,13 +474,13 @@ def fusion_connect_nodes(
             "target_socket": _socket_ref(target_node, input_id, input_attrs, direction="input"),
         }
 
-    if source_type != "Image":
+    if source_type not in LINKABLE_TYPES:
         return failure(
             operation=operation,
             error_code="NON_IMAGE_CONNECTION_UNSUPPORTED",
-            error_message="This tool currently edits Image flow connections only.",
+            error_message="This tool edits Image and 3D scene flow connections only.",
             likely_cause="The requested sockets are modifier, expression, mask, or scalar links.",
-            suggested_fix="Use an Image output and Image input for node graph connections.",
+            suggested_fix="Use Image or 3D sockets; masks have fusion_connect_mask.",
         ) | {
             "source_socket": _socket_ref(source_node, output_id, output_attrs, direction="output"),
             "target_socket": _socket_ref(target_node, input_id, input_attrs, direction="input"),

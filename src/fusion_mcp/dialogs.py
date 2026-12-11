@@ -177,6 +177,19 @@ def is_informational(contents: list[dict[str, Any]]) -> bool:
     )
 
 
+# Progress windows Fusion shows while it works. Live 21.2: Camera Tracker Solve opens a
+# modal titled "Solving frames: <tool>" that closes itself when the solve ends; it is not
+# a prompt for a person, so a job seeing it keeps waiting instead of reporting a block.
+PROGRESS_TITLE_PREFIXES = ("Solving frames",)
+
+
+def is_progress(state: dict[str, Any]) -> bool:
+    """True when every open dialog is a self-closing progress window."""
+
+    dialogs = state.get("dialogs") or []
+    return bool(dialogs) and all(str(dialog.get("title", "")).startswith(PROGRESS_TITLE_PREFIXES) for dialog in dialogs)
+
+
 def check_dialogs(operation: str) -> tuple[dict[str, Any] | None, list[str]]:
     """Return (failure, warnings): a failure when a blocking modal is open."""
 

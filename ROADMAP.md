@@ -15,7 +15,11 @@ One PR per phase; nothing merges to `main` without review.
   positioning, output links; Planar Tracker region, track, steady, corner pin, PlanarTransform and
   track data as homographies. Open: Planar Stabilize mode (needs Compute Stabilization), IntelliTrack
   by script (avoided, not fixed).
-- Phase 4, Magic Mask, Camera Tracker, Surface Tracker.
+- Phase 4, Magic Mask, Camera Tracker, Surface Tracker: done (v0.4.0). Magic Mask from points
+  (create, track any direction, status, matte finesse); Camera Tracker auto track, solve (refused
+  without enough tracks), solve report and scene export; Surface Tracker creation with a boundary.
+  Open: Surface Tracker tracking is UI-only on 21.2 (a UI-automation fallback needs Anj's yes);
+  Camera Tracker on real footage; `UpdatePreviousExport` (no effect from scripts).
 - Phase 5, Resolve bridge.
 - Phase 6, workflow macros.
 

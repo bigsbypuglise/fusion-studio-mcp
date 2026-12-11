@@ -399,15 +399,101 @@ Other:
 ### Not yet known (needs Anj or later phases)
 
 - Why IntelliTrack stalls under scripting (avoided since Phase 3: the tools never create the slot).
-- Camera Tracker solve on real footage, and export (`RunExporter`).
-- Surface Tracker track run.
 - Planar Stabilize mode (`Stabilize.ComputeStabilization`) from a script.
-- Tracking accuracy on real footage (the Phase 3 numbers are from synthetic plates).
+- Tracking accuracy on real footage (the Phase 3 and Phase 4 numbers are from synthetic plates).
+
+## Confirmed Fusion 21.2 Behavior (v0.4 Phase 4, Magic Mask / Camera Tracker / Surface Tracker): 2026-12-10
+
+All three are Fusion Studio tools (the live tests carry `@pytest.mark.studio_only`).
+
+### Magic Mask
+
+- Schema: `Input` (Image), `Strokes` (MagicMaskStrokes), `Solid.Matte` / `Garbage.Matte` (Mask), `Mode` FuID
+  `Faster`/`Better`, `ReferenceTime`, `RefineRange`, `StrokeMode` (`Add`/`Sub`/`Select`), `UseLegacyMagicMask`,
+  matte sliders `Filter`, `MatteBlur`, `Passes`, `ErodeDilate`, `MatteGamma`, `LowMatteThreshold`, `High`,
+  `RestoreFringe`, `InvertMatte`, `PostMultiplyImage`; buttons `TrackForward`, `TrackReverse`,
+  `TrackBidirectional`, `TrackForwardFromCurrentTime`, `TrackReverseFromCurrentTime`, `StopTracking`,
+  `ClearCurrent`/`ClearRange`/`ClearAll`, `GoToStart`/`GoToRefTime`/`GoToEnd`, `CacheRegen`/`CacheClear`.
+- Strokes: confirmed in Phase 1 (paste a BezierSpline keyed at the reference frame). Several points per kind are
+  separate strokes: `PosStrokes {1: {1: x, 2: y}, 2: {...}}`, `NegStrokes {...}`. Points use Fusion's normalised
+  image space (0..1, origin bottom-left): a positive point at the ellipse centre `(0.3, 0.5)` isolated it.
+- After a track, the hidden inputs `ProcessedFramesLow` / `ProcessedFramesHigh` hold the tracked range (saved
+  settings only; `ProcessedFramesLow` at 0 is saved with no `Value`). `ReferenceTime` becomes `Disabled`.
+- `SaveSettings` carries `CachePath` (a local disk-cache file under the user's temp folder) and `AlgoVersion`;
+  `fusion_magic_mask_status` never returns the path.
+- `TrackForwardFromCurrentTime` / `TrackReverseFromCurrentTime` track one frame from the current frame, whatever
+  the render range: forward at 0 with range 0..12 gave `ProcessedFramesHigh` 1, then 2 from frame 1; reverse at
+  frame 6 printed `Range: 5.0 to 5.0`. `ProcessedFramesLow` is not saved after a reverse step either, so the low
+  end of the tracked range is unknown; `fusion_magic_mask_track` also returns the console's rendered range.
+- Rendering a frame outside the tracked range still produced a correct matte on the synthetic clip (Magic Mask
+  computes on demand), so a render alone does not prove a frame was tracked.
+- Forward from frame 0 printed one render line `Render started ... (Range: 1.0 to 20.0)` and took under 1 s for
+  20 frames at 960x540 (Better).
+- Matte finesse sliders apply to already-tracked frames with no re-track (an `ErodeDilate` change moved the
+  coverage on the next render).
+
+### Camera Tracker (`Dimension.CameraTracker`)
+
+- Inputs: `ImageToTrack` (Image), `TrackMask` (Mask); outputs `ImageOutput`, `SceneOutput` (3D).
+- Buttons: `AutoTrack`, `AddUserTrack`, `TrackSelected`, `DeleteAllTracks`, `Reset`, `DoSolve`, `RefineSolve`
+  (NYI), `DeleteSolve`, `CleanFilterTracks`, `CleanForegroundTracks`, `RunExporter`, `UpdatePreviousExport`,
+  plus the per-selection `Operation.*`, `SelectedTracks.*` and `SceneTransform.*.SetFromSelection` buttons.
+- Camera: `Camera.FocalLength` (mm), `Camera.FilmGate` (FuID, default `BMD_URSA_4K_16x9`),
+  `Camera.ApertureW`/`ApertureH` (inches), `Camera.ResolutionGateFit`, `Camera.CenterPoint`.
+  Solve options: `CameraMotionType` (`FreeCamera`), `RefineFocalLength`, `EnableLensParameters`, `Model`
+  (`FusionRadial`), `k1..p2`, `AcceptSolveError` (3.0), `TrackFiltering.MinimumTrackLength` (6),
+  `TrackFiltering.MaximumTrackError` (0.15), `TrackFiltering.MaximumSolveError` (2.5).
+- `AutoTrack` runs as a render job over the render range (1.7 s for 31 frames of a 1920x1080 software 3D render:
+  142 tracks, 65 of them 15+ frames). The tracks are not inputs: they live in the saved settings,
+  `Tools[<name>].TrackSet.Tracks {i: {ID, BaseName, Postfix, EndStatus, Flags, Patterns, Markers {k: {Time,
+  Correlation, Center {1: x, 2: y}}}}}`, centres in 0..1 image space. `EndStatus` is `Correlation`,
+  `CrossCheck`, `Lost` or missing.
+- `DoSolve` with tracks: the press returns at once and Fusion shows a modal progress window titled
+  `Solving frames: <tool>` that closes itself (0.3 s here). The job model now treats windows whose title starts
+  with `Solving frames` as progress, not as a block (it reported `BLOCKED_BY_DIALOG` before). With **no**
+  tracks, Solve opened a modal titled `<tool>` that froze the bridge (Phase 0), so `DoSolve` is refused below
+  8 tracks of at least `MinimumTrackLength` markers (`NOT_ENOUGH_TRACKS`, in `fusion_press_button` too).
+- After a solve the saved settings gain `Reconstruction`: `SolveCalled`, `SolveConverged`, `SolveError` (average
+  reprojection error, px; the console summary's "Solve Error = 0.0312"), `SolveNumTracks`, `Locators {i:
+  {TrackID, Position, SolveError {Min, Max, Avg}}}`, `Cameras {i: {Time, Position, Rotation 3x3}}`,
+  `FocalLength`, `PrinciplePoint`, `Lens`, `SeedTime1`/`SeedTime2`, `SolveRange`, `SolveTime`. The `Summary`
+  input stays empty; the console prints the same summary.
+- The solved camera animates `SolvedCamera.Translate.X/Y/Z` and `SolvedCamera.Rotate.X/Y/Z` through six
+  BezierSplines named `XOffset` ... `ZRotation`. The first camera sits at the origin of the solve frame and the
+  `SceneTransform` (origin Z -8) moves the scene, so the camera starts at (0, 0, 8). Scale is free: a truck of
+  3 units came back as 2.0 units, straight, evenly paced and with rotations under 0.01 degrees.
+- `RunExporter` from a script (no dialog) builds `Camera3D` (animated through six `<Camera>XOffset`... splines,
+  image plane fed by the tracked image), `PointCloud3D` (points in saved settings `Positions {i: {1: x, 2: y,
+  3: z, 4: "auto_<trackID>", ...}}`), a `Shape3D` ground plane, `LensDistort`, `Merge3D` and a Renderer3D named
+  `<tool>_Renderer`, per the `Export.*` checkboxes (`Camera`, `EnableCameraImagePlane`, `PointCloud`,
+  `GroundPlane`, `Renderer`, `LensDistort`); the `PreviousExport.*` inputs then point at them.
+- The press returns before every exported node exists: read the comp straight after and only the Camera3D was
+  there. `fusion_camera_tracker_export_scene` waits until the new-node list stops changing.
+- With `Export.EnableCameraImagePlane = 0` the exported Camera3D still had the tracked image on `ImageInput`
+  and rendered it as a full-frame image plane (alpha coverage 1.0). The tool disconnects it when
+  `image_plane=false`. With it off, a 0.015-radius sphere placed at an exported point-cloud position and
+  rendered through the exported camera landed 0.006-0.05 px from that point's 2D track.
+- Pressing `RunExporter` again builds a second, separate set (`Camera3D2`, `PointCloud3D2`, ...) and re-points
+  `PreviousExport.*`. `UpdatePreviousExport` returned True and changed nothing visible in probes (a changed
+  `SceneTransform.Scale.Scale` did not reach the exported camera), so the tools do not offer it.
+
+### Surface Tracker (`SurfaceTracker`)
+
+- Inputs: `Input`, `Overlay` (Image), `OcclusionMask` (Mask); data inputs `BoundaryCustom` (BoundaryCollection),
+  `MeshCustom` (FuTriMesh), `WarpableCanvas`, `PinnableCanvas`; `TrackedRange` (hidden Point).
+- `BoundaryCustom` = `{__ctor: "BoundaryCollection", NumPositiveBounds: 1, BoundaryPoints: {1: {1: x1, 2: y1,
+  3: x2, ...}}}`: a flat list. It round-trips through `comp.Paste`; a nested `{1: {1: x, 2: y}}` list did not
+  (it read back as zeros).
+- `RegenerateMesh` from a script did nothing; the first `TrackForward` press with the tool viewed built
+  `MeshCustom` and set `TrackedRange` to (0, 0). Further presses of `TrackForward`, `TrackBidirectional` and
+  `TrackForwardFromCurrentTime` returned True and tracked nothing (no render, `TrackedRange` stayed 0..0, 30 s
+  of polling). Tracking a Surface Tracker is UI-only on 21.2; its track buttons are off the allow-list.
 
 ## Current Write API Limits
 
 - No render-triggering output reads are used.
-- Connection editing currently supports Image flow sockets only.
+- Connection editing supports Image and 3D scene (`DataType3D`) sockets, plus Image into a 3D material input
+  (`MtlGraph3D`, which Fusion takes as the diffuse texture; live 21.2). Masks go through `fusion_connect_mask`.
 - There is not yet a tool to create or edit modifier/expression links.
 - There is not yet a tool to set a Background corner color as one grouped RGB/RGBA value; use scalar channel inputs for now.
 - `Saver` creation now avoids `AddTool` defsettings and applies `Clip` after creation while the comp is locked.
