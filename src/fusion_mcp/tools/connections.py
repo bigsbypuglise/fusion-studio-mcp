@@ -31,7 +31,8 @@ from fusion_mcp.tools.editing import (
 )
 
 
-VALID_TOOL_CLASS_TYPES = {3.0, 11.0, 19.0, 131.0}
+# 3 filters/trackers, 11 creators/Loader, 19 Saver, 35 masks (live-confirmed on 21.2), 131 other flow tools.
+VALID_TOOL_CLASS_TYPES = {3.0, 11.0, 19.0, 35.0, 131.0}
 def _tool_registry(tool_id: str) -> dict[str, Any] | None:
     fusion = connect_to_fusion()
     if not fusion:
@@ -95,6 +96,11 @@ def _find_output(tool: Any, output_name: str) -> tuple[str | None, Any | None, d
 
     if len(matches) == 1:
         return matches[0]
+    # A display label can repeat another socket's id (mask tools show "MaskWidth" as
+    # "Width"); an exact id match wins over label matches.
+    exact = [match for match in matches if match[0] == output_name]
+    if len(exact) == 1:
+        return exact[0]
     if len(matches) > 1:
         return None, None, {"ambiguous_matches": [match[0] for match in matches]}
     return None, None, {}

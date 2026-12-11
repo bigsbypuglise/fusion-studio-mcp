@@ -1,5 +1,43 @@
 # Changelog
 
+## Unreleased - v0.2 Phase 1 (foundations) - 2026-12-10
+
+New MCP tools (16, 59 in total):
+
+- `fusion_probe_capabilities`: Fusion version, Studio-only tools present, modal dialog state and
+  the verified capability table, read-only.
+- `fusion_new_comp`, `fusion_open_comp` (reports Loaders whose media is missing),
+  `fusion_add_loader`.
+- `fusion_get_tool_settings`, `fusion_apply_tool_settings`, `fusion_paste_settings`: the
+  SaveSettings/LoadSettings route that reaches inputs `SetInput` cannot (polygon points, Magic Mask
+  strokes). A partial settings table is merged onto the tool's current settings so the other inputs
+  are not reset; animated or linked inputs need `replace=true`; modifiers Fusion renames on load are
+  reported. Paste no longer wires the pasted tool to the active tool.
+- `fusion_connect_mask` (mask chains, `paint_mode` set on the receiving mask) and
+  `fusion_link_input` (Point/Number outputs such as `Tracker.SteadyPosition` into a
+  `Transform.Center`), both refusing occupied inputs without `replace=true` and rejecting cycles.
+- `fusion_list_buttons`, `fusion_press_button`, `fusion_get_job_status`, `fusion_cancel_job`:
+  allow-listed tool buttons. Track buttons need `confirm=true`, run as jobs and are watched through
+  the comp console. Known-risky setups (Planar Hybrid, an enabled IntelliTrack slot) are refused
+  unless `allow_risky=true`.
+- `fusion_render_preview_frame`: renders one frame of any node (Mask outputs through a temporary
+  white-plate rig) to PNG and returns per-channel stats and alpha coverage, optionally the image.
+
+Fixes and safety:
+
+- Windows: Fusion 21/20 install folders are searched for `fusionscript.pyd`; `OrderedDict` is
+  provided to the bridge so `SaveSettings()` works.
+- Renders run with the comp locked, so Fusion no longer leaves a "Render completed!" box open.
+- Every new write tool first checks for an open Fusion dialog and reports its text
+  (`BLOCKED_BY_DIALOG`); render result boxes are reported as warnings instead of errors.
+- `fusion_save_comp` refuses a path whose folder does not exist (`SAVE_FOLDER_NOT_FOUND`): Fusion's
+  "could not be saved" box blocks all scripting until someone clicks OK.
+- `fusion_create_node` accepts mask tools; inputs and outputs whose display name is shared by
+  several controls resolve to the exact id first (mask `Width`).
+- `fusion_link_input` refuses to link from a tracked Tracker that still has an IntelliTrack slot
+  (`TRACKER_LINK_FREEZE_RISK`): this froze Fusion 21.2 in live tests.
+- Live tests use the real temp folder instead of `/tmp`, so they pass on Windows.
+
 ## Unreleased - v0.2 Phase 0 (masks, trackers, Magic Mask discovery) - 2026-12-10
 
 - Added `scripts/probe_masks_trackers.py`, a subprocess-isolated live probe for masks, Tracker,

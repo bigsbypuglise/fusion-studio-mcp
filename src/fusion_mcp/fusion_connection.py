@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import builtins
+from collections import OrderedDict
 import importlib
 import os
 import sys
@@ -12,11 +14,21 @@ from typing import Any
 
 from .errors import failure
 
+# Fusion's Python bridge rebuilds ordered Lua tables by evaluating code that names
+# ``OrderedDict`` in the caller's namespace. Without this, ``tool.SaveSettings()``
+# raises "NameError: name 'OrderedDict' is not defined" inside the bridge and
+# returns ``{"Tools": None}`` (live-confirmed on Fusion Studio 21.2, Windows).
+if not hasattr(builtins, "OrderedDict"):
+    builtins.OrderedDict = OrderedDict  # type: ignore[attr-defined]
+
 DEFAULT_FUSION_LIBRARY_PATHS = [
     Path("/Applications/Blackmagic Fusion 21/Fusion.app/Contents/Libraries"),
     Path("/Applications/Blackmagic Fusion 20/Fusion.app/Contents/Libraries"),
     Path("/Applications/Blackmagic Fusion/Fusion.app/Contents/Libraries"),
+    Path(r"C:\Program Files\Blackmagic Design\Fusion 21"),
+    Path(r"C:\Program Files\Blackmagic Design\Fusion 20"),
 ]
+FUSIONSCRIPT_MODULE_FILES = ("fusionscript.so", "fusionscript.pyd")
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,7 +57,7 @@ def find_fusion_library_path() -> str | None:
     if configured and Path(configured).exists():
         return configured
     for path in DEFAULT_FUSION_LIBRARY_PATHS:
-        if (path / "fusionscript.so").exists():
+        if any((path / name).exists() for name in FUSIONSCRIPT_MODULE_FILES):
             return str(path)
     return None
 

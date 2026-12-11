@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import tempfile
 import time
 
 import pytest
@@ -16,6 +17,8 @@ from fusion_mcp.tools.animation import (
 from fusion_mcp.tools.connections import fusion_create_node
 
 
+TMP = tempfile.gettempdir().replace("\\", "/")
+
 pytestmark = pytest.mark.skipif(
     os.environ.get("RUN_FUSION_LIVE_TESTS") != "1",
     reason="Live Fusion tests edit the active disposable composition.",
@@ -27,7 +30,7 @@ def test_live_animation_expressions_and_configurable_creation() -> None:
     tx = f"FMC_Anim_TX_{suffix}"
     saver = f"FMC_Anim_Saver_{suffix}"
     bg = f"FMC_Anim_BG_{suffix}"
-    clip_path = f"/tmp/fusionmcp_live_{suffix}.exr"
+    clip_path = f"{TMP}/fusionmcp_live_{suffix}.exr"
 
     tx_response = fusion_create_node("Transform", name=tx, x=3, y=6)
     saver_response = fusion_create_node(

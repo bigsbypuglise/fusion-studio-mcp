@@ -197,6 +197,41 @@ Machine: Windows 11 x64, standalone Fusion Studio **21.2** (`FUSIONS_Version`), 
 - Modal dialogs raised by a tool (seen: `PlanarTracker1` with the default Hybrid tracker type, `CameraTracker1` on Solve with no tracks) block every scripting call. They show up as top-level Fusion windows titled with the tool name, so on Windows the MCP can detect them with `EnumWindows` and report a `BLOCKED_BY_DIALOG` error instead of hanging. The probe does this in `fusion_dialog_windows()`.
 - Comp console text is readable from script with `comp.GetConsoleHistory(1)`; "Render completed successfully" / "ERROR: Render failed" lines are the best completion signal for track jobs.
 
+## Confirmed Fusion 21.2 Behavior (v0.2 Phase 1): 2026-12-10
+
+- `tool.SaveSettings()` through the Python bridge raises `NameError: OrderedDict`. Putting
+  `OrderedDict` in `builtins` before the call fixes it.
+- `tool.LoadSettings(table)` resets every input the table does not name to its default and drops
+  links (a keyed `Center` lost its Path). It also re-creates modifiers under new names
+  (`Path1` becomes `Path1_1`) while keeping their data. The MCP merges partial tables onto the
+  current settings first.
+- `comp.Paste(table)` connects the first pasted tool's main input to the active tool. Clearing the
+  active tool first avoids the extra link.
+- An unlocked `comp.Render(...)` ends with a "Render completed!" box that waits for a click. With
+  `comp.Lock()` held, the render runs and no box appears. `AbortRender()` still shows
+  "WARNING! Render did not complete!" while locked. While these render-result boxes are open,
+  scripting calls kept working.
+- `comp.Save(path)` into a missing folder shows "The composition could not be saved", which blocks
+  every scripting call until OK is clicked. `comp.Close()` on a modified comp shows a save prompt.
+- A modal Fusion dialog disables the main window (`IsWindowEnabled` = 0); the dialog is an owned
+  window, usually with a blank title. Its text and buttons can be read with Windows UI Automation
+  (class `Fusion::AppMsgDialog`).
+- `PaintMode` belongs to the mask that receives the chain on its `EffectMask`: an Ellipse with
+  `PaintMode = Subtract` fed by a Rectangle renders the Rectangle minus the Ellipse.
+- Mask tools have `REGI_ClassType` 35. Several mask controls share a display name (`Width`), so
+  lookups must try the exact input id first.
+- Tracker `TrackForward` and the other transport buttons are `MultiButtonControl`, not
+  `ButtonControl`. A track press needs `comp.CurrentTime` set to the start frame, the tool active
+  and viewed (`SetActiveTool`, `CurrentFrame.ViewOn(tool, 1)`), all on the calling thread, then
+  `SetInput(button, 1, time)`. `AddPointTracker` must be pressed without viewing the tool, or the
+  new slot never tracks.
+- After a scripted track, editing the comp and then reading inputs could deadlock Fusion while the
+  Tracker stayed in the viewer. Viewing the upstream tool once the job ends avoided it.
+- Linking an input to `SteadyPosition` of a tracked Tracker that still has its default
+  IntelliTrack slot froze Fusion (Not Responding, CPU flat). A Tracker pasted without the
+  IntelliTrack slot tracks only after a viewer has shown it, and its track job ended with
+  "Render did not complete"; Phase 3 looks into both. `fusion_link_input` refuses this case.
+
 ### Not yet known (needs Anj or later phases)
 
 - Why IntelliTrack stalls under scripting.

@@ -215,6 +215,29 @@ $env:FUSION_SCRIPT_LIB = "C:\Program Files\Blackmagic Design\Fusion 21"
 - The report goes to `logs/probe_<date>.json`. A case that times out is reported as `timeout`, or
   `blocked_by_dialog` with the dialog window titles, and the run stops there.
 
+## Phase 1 Foundations (v0.2)
+
+Unit tests (no Fusion): `tests/test_phase1_foundations.py` covers settings tables, dialog
+classification, locked renders, button guards, mask and link rules and PNG stats.
+
+Live tests (Windows, Fusion Studio 21.2 running):
+
+```powershell
+$env:RUN_FUSION_LIVE_TESTS = "1"
+.venv\Scripts\python.exe -m pytest -v -o faulthandler_timeout=150 tests\test_live_phase1.py
+```
+
+- Each test builds a new comp from `tests/fixtures/synthetic_square_clip.json` (a white square
+  moving across black over frames 0..20) and checks results by rendering, not by return values:
+  mask coverage, a subtracted ellipse half, a point track and a Magic Mask matte that follows the
+  square (alpha mean within 15% of the square's area at frames 0, 10 and 20).
+- Comps are left open: closing a modified comp opens a save prompt that blocks scripting.
+- If Fusion shows a dialog, the tools say so with its text. If Fusion stops responding, restart it;
+  the tracked-Tracker link case is guarded for that reason.
+
+Last run, 2026-12-10, Windows 11, Fusion Studio 21.2: 5/5 Phase 1 live tests and the 5 existing live
+tests passed; 73 unit tests passed.
+
 ## Production Safety
 
 Do not run future write-operation tests on an important comp. Use a new disposable composition and save test outputs under `examples/` or `deliverables/test-renders/`.

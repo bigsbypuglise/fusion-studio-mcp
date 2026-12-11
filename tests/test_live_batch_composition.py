@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import os
+import tempfile
 import time
+from pathlib import Path
 
 import pytest
 
@@ -29,8 +31,8 @@ def test_live_batch_graph_composition_save_and_rollback() -> None:
     tx = f"FMC_Batch_TX_{suffix}"
     blur = f"FMC_Batch_Blur_{suffix}"
     saver = f"FMC_Batch_Saver_{suffix}"
-    clip_path = f"/tmp/fusionmcp_batch_{suffix}.exr"
-    comp_path = f"/tmp/fusionmcp_batch_{suffix}.comp"
+    clip_path = str(Path(tempfile.gettempdir()) / f"fusionmcp_batch_{suffix}.exr")
+    comp_path = str(Path(tempfile.gettempdir()) / f"fusionmcp_batch_{suffix}.comp")
 
     graph = fusion_create_graph(
         nodes=[

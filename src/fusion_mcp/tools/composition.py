@@ -208,6 +208,16 @@ def fusion_save_comp(path: str | None = None) -> dict[str, Any]:
         ) | {"requested_state": {"path": plain_value(path)}}
 
     requested_path = str(Path(path).expanduser()) if path else None
+    if requested_path and not Path(requested_path).parent.is_dir():
+        # A save into a missing folder opens Fusion's "could not be saved" dialog, which
+        # blocks every scripting call until a person clicks OK (live 21.2, even locked).
+        return failure(
+            operation=operation,
+            error_code="SAVE_FOLDER_NOT_FOUND",
+            error_message=f"The folder for {requested_path} does not exist.",
+            likely_cause="The path points into a folder that is missing on this machine.",
+            suggested_fix="Create the folder first or choose an existing one.",
+        ) | {"requested_state": {"path": requested_path}}
     previous = composition_summary(comp)
     try:
         with composition_edit_scope(comp, "Save composition"):

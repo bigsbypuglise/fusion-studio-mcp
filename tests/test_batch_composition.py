@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+
 from typing import Any
 
 from fusion_mcp.tools import batch, composition, connections
@@ -47,13 +48,15 @@ def set_active_comp(monkeypatch, comp: CompWithSettings) -> CompWithSettings:
     return comp
 
 
-def test_composition_range_frame_and_save(monkeypatch) -> None:
+def test_composition_range_frame_and_save(monkeypatch, tmp_path) -> None:
     comp = set_active_comp(monkeypatch, CompWithSettings())
 
     range_response = composition.fusion_set_comp_range(10, 42)
     frame_response = composition.fusion_set_current_frame(12)
     settings = composition.fusion_get_comp_settings()
-    save_response = composition.fusion_save_comp("/tmp/mock.comp")
+    missing = composition.fusion_save_comp(str(tmp_path / "missing" / "mock.comp"))
+    assert missing["error_code"] == "SAVE_FOLDER_NOT_FOUND"
+    save_response = composition.fusion_save_comp(str(tmp_path / "mock.comp"))
     path_response = composition.fusion_get_comp_path()
 
     assert range_response["success"] is True
@@ -61,7 +64,7 @@ def test_composition_range_frame_and_save(monkeypatch) -> None:
     assert frame_response["confirmed_state"]["frame"] == 12.0
     assert settings["settings"]["current_time"] == 12.0
     assert save_response["success"] is True
-    assert path_response["path"] == "/tmp/mock.comp"
+    assert path_response["path"] == str(tmp_path / "mock.comp")
     assert comp.start_undo_count == 3
     assert comp.end_undo_count == 3
 

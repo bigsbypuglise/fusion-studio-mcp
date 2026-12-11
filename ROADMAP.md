@@ -1,5 +1,21 @@
 # Roadmap
 
+## v0.2: Masks, Tracking, Magic Mask
+
+One PR per phase; nothing merges to `main` without review.
+
+- Phase 0, discovery: done. Capability table in `FUSION_API_NOTES.md`.
+- Phase 1, foundations: done. Settings route, mask and link tools, button/job model with dialog
+  detection, preview-frame renders, comp and Loader tools.
+- Phase 2, masks: polygon/B-spline/ellipse/rectangle creation, keyed shapes, mask chains.
+- Phase 3, Tracker and Planar Tracker: point tracks, track-to-transform links, planar track and
+  corner-pin, and the open IntelliTrack freeze.
+- Phase 4, Magic Mask, Camera Tracker, Surface Tracker.
+- Phase 5, Resolve bridge.
+- Phase 6, workflow macros.
+
+## v0.1
+
 ## Phase 1: Connection Proof
 
 - Connect to running standalone Fusion Studio.
