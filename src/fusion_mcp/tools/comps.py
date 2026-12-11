@@ -52,7 +52,7 @@ CAPABILITIES: dict[str, dict[str, str]] = {
     "magic_mask_finesse": {"status": "scriptable", "route": "fusion_magic_mask_set_finesse; applies to tracked frames without a re-track"},
     "camera_tracker": {"status": "scriptable", "route": "fusion_camera_tracker_create/_auto_track/_solve/_get_solve_report (synthetic dolly; solve refused below 8 tracks)"},
     "camera_tracker_export": {"status": "scriptable", "route": "fusion_camera_tracker_export_scene (RunExporter); UpdatePreviousExport not offered"},
-    "surface_tracker": {"status": "ui-only-tracking", "route": "fusion_surface_tracker_create sets a boundary; track buttons are no-ops from scripts on 21.2"},
+    "surface_tracker": {"status": "scriptable", "route": "fusion_surface_tracker_create, then fusion_surface_tracker_track (views the tool, builds the mesh, sets the Track stage, presses the track button)"},
     "modal_dialog_detection": {"status": "windows-only", "route": "main window disabled while a modal is open (Fusion, or Resolve on a Resolve target)"},
     "resolve_fusion_comps": {"status": "scriptable", "route": "resolve_import/export/load_fusion_comp, resolve_target_fusion_page_comp (fusion_* tools on a Resolve comp)"},
     "resolve_clip_operations": {"status": "scriptable", "route": "resolve_stabilize_clip, resolve_smart_reframe (needs scaleToCrop), resolve_create_fusion_clip"},

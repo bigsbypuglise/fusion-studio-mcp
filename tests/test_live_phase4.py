@@ -34,6 +34,7 @@ from fusion_mcp.tools.camera_tracker import (
     fusion_camera_tracker_get_solve_report,
     fusion_camera_tracker_solve,
     fusion_surface_tracker_create,
+    fusion_surface_tracker_track,
 )
 from fusion_mcp.tools.comps import fusion_new_comp
 from fusion_mcp.tools.connections import fusion_connect_nodes, fusion_create_node
@@ -322,7 +323,7 @@ def test_live_camera_tracker_track_solve_report_and_export() -> None:
 # --------------------------------------------------------------------------- Surface Tracker
 
 
-def test_live_surface_tracker_create_and_ui_only_tracking() -> None:
+def test_live_surface_tracker_create_and_press_guard() -> None:
     _ok(fusion_new_comp(0, 10))
     _node("FastNoise", "ST_Noise", 0, 0, Detail=8.0, Contrast=3.0, XScale=30.0, Color1Alpha=1.0)
     boundary = [{"x": 0.3, "y": 0.3}, {"x": 0.7, "y": 0.3}, {"x": 0.7, "y": 0.7}, {"x": 0.3, "y": 0.7}]
@@ -331,14 +332,74 @@ def test_live_surface_tracker_create_and_ui_only_tracking() -> None:
         "ST_Noise", boundary=boundary, name="ST_Track", quality="better", motion_range=0.2, mesh_rigidity=0.6,
     ))
     assert created["boundary"] == [[0.3, 0.3], [0.7, 0.3], [0.7, 0.7], [0.3, 0.7]]
-    assert created["quality"] == "better" and created["tracking_from_script"] is False
+    assert created["quality"] == "better" and created["tracking_from_script"] is True
 
+    # A bare button press tracks nothing before the mesh exists, so it is refused.
     refused = fusion_press_button("ST_Track", "TrackForward", at_time=0, confirm=True)
-    assert refused["error_code"] == "BUTTON_NOT_ALLOWED"
+    assert refused["error_code"] == "SURFACE_TRACKER_NOT_READY"
 
     # The untracked Surface Tracker passes its input through.
     source = _render("ST_Noise", 0)["stats"]["channels"]["red"]["mean"]
     output = _render("ST_Track", 0)["stats"]["channels"]["red"]["mean"]
     print(f"surface tracker pass-through: source {source:.5f}, output {output:.5f}")
     assert abs(source - output) < 0.01
+
+
+def _red_centroid_x(path: str) -> float | None:
+    img = read_png(Path(path))
+    step, xs = img["channels"] * img["depth"] // 8, []
+    byte = img["depth"] // 8
+    for row in img["rows"]:
+        for x in range(img["width"]):
+            i = x * step
+            if row[i] > 200 and row[i + byte] < 60 and row[i + 2 * byte] < 60:
+                xs.append(x)
+    return sum(xs) / len(xs) / img["width"] if xs else None
+
+
+def test_live_surface_tracker_tracks_from_a_script() -> None:
+    """A noise plate slides right 0.015 of the width per frame; the tracked surface warps a small
+    red overlay, which must follow the plate."""
+
+    _ok(fusion_new_comp(0, 10))
+    _node("Background", "STT_Bg", 0, 0, TopLeftRed=0.0, TopLeftGreen=0.0, TopLeftBlue=0.0, TopLeftAlpha=1.0)
+    _node("FastNoise", "STT_Noise", 0, 1, Detail=8.0, Contrast=3.0, XScale=30.0, Color1Alpha=1.0)
+    _node("Transform", "STT_Move", 1, 1, Size=0.6)
+    _node("Merge", "STT_Plate", 1, 0)
+    _ok(fusion_connect_nodes("STT_Noise", "Output", "STT_Move", "Input"))
+    _ok(fusion_connect_nodes("STT_Bg", "Output", "STT_Plate", "Background"))
+    _ok(fusion_connect_nodes("STT_Move", "Output", "STT_Plate", "Foreground"))
+    _ok(fusion_set_expression("STT_Move", "Center", "Point(0.5 + 0.015*time, 0.5)"))
+    _node("Background", "STT_Red", 3, 1, TopLeftRed=1.0, TopLeftGreen=0.0, TopLeftBlue=0.0, TopLeftAlpha=1.0)
+    _ok(fusion_create_mask("rectangle", name="STT_Box", center={"x": 0.5, "y": 0.5}, width=0.04, height=0.04, attach_to="STT_Red"))
+    boundary = [{"x": 0.4, "y": 0.4}, {"x": 0.6, "y": 0.4}, {"x": 0.6, "y": 0.6}, {"x": 0.4, "y": 0.6}]
+    _ok(fusion_surface_tracker_create("STT_Plate", boundary=boundary, name="STT_Track", overlay_node="STT_Red"))
+    _ok(fusion_set_node_input("STT_Track", "OverlaySource", "OverlayFrameFirst"))
+
+    assert fusion_surface_tracker_track("STT_Track")["error_code"] == "CONFIRMATION_REQUIRED"
+    tracked = _ok(fusion_surface_tracker_track("STT_Track", confirm=True))
+    print(f"surface track: {tracked['summary']} job {tracked['job'].get('state')} in {tracked['job'].get('elapsed_s')} s")
+    assert tracked["tracked_range"] == [0.0, 10.0] and tracked["covers_render_range"] is True
+
+    _ok(fusion_set_node_input("STT_Track", "ProcessStage", 3.0))  # Result
+    errors = []
+    for frame in (0, 4, 7, 10):
+        x = _red_centroid_x(_render("STT_Track", frame)["path"])
+        assert x is not None, frame
+        errors.append(abs(x - (0.5 + 0.015 * frame)) * W)
+    print(f"overlay vs plate motion, px error per frame: {[round(e, 2) for e in errors]}")
+    assert max(errors) < 2.0
+
+    refused = fusion_surface_tracker_track("STT_Track", confirm=True)
+    assert refused["error_code"] == "TRACK_DATA_EXISTS"
+    redone = _ok(fusion_surface_tracker_track("STT_Track", direction="reverse", confirm=True, replace=True))
+    backup = Path(redone["prepared"]["backup_path"])
+    assert backup.is_file() and redone["tracked_range"] == [0.0, 10.0]
+    backup.unlink()
+    _ok(fusion_set_node_input("STT_Track", "ProcessStage", 3.0))
+    xs = {f: _red_centroid_x(_render("STT_Track", f)["path"]) for f in (0, 5, 10)}
+    assert all(x is not None for x in xs.values()), xs
+    reverse = [abs((xs[f] - xs[0]) - 0.015 * f) * W for f in (5, 10)]  # motion relative to frame 0
+    print(f"reverse track, overlay px error: {[round(e, 2) for e in reverse]}")
+    assert max(reverse) < 2.0
 

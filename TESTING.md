@@ -338,7 +338,8 @@ track). Last run:
 | Solved camera path | off-line 0.03%, pacing 0.04% of travel, max rotation 0.008° |
 | Export | Camera3D, PointCloud3D, ground plane, Merge3D, Renderer3D; a second export refused |
 | Reprojection through the exported camera (4 points × 3 frames) | max 0.039 px |
-| Surface Tracker create + boundary; track buttons from a script | boundary read back; tracking is a no-op (UI-only) |
+| Surface Tracker create + boundary; bare track press | boundary read back; press refused (`SURFACE_TRACKER_NOT_READY`) |
+| Surface Tracker track (v0.5.1): overlay vs plate sliding 0.015 width/frame | forward 0-10 in 1.5 s, error ≤ 0.47 px; reverse re-track (`replace=true`, backup) 0.0 px |
 
 Last run, 2026-12-10, Windows 11, Fusion Studio 21.2: 3/3 Phase 4 live tests. Across all
 `tests/test_live_*.py` files 21/22 passed in one full run; the one failure was this file's
@@ -376,7 +377,7 @@ the node list: identical. Everything else is checked by frames exported from Res
 | Fusion clip from two 16-frame items | one 32-frame item, renders |
 
 Last run, 2026-12-11, Windows 11, Resolve Studio 21.2.1.7 and Fusion Studio 21.2: 6/6 Resolve live tests.
-All 22 Fusion live tests across the other `tests/test_live_*.py` files passed afterwards, through the new
+All 22 Fusion live tests across the other `tests/test_live_*.py` files passed afterwards (23 in v0.5.1, with the Surface Tracker track test), through the new
 connection guard. 151 unit tests passed; ruff clean.
 
 ## Production Safety

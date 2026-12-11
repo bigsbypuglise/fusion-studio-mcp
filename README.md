@@ -29,6 +29,8 @@ This project starts conservatively: prove the Fusion connection first, then expo
 - v0.4.0 Phase 4 (2026-12-10): Magic Mask (points, track, status, matte finesse), Camera Tracker
   (auto track, solve, solve report, scene export) and Surface Tracker creation; 3D nodes and 3D
   scene links in `fusion_create_node` / `fusion_connect_nodes`. Render-verified on Fusion Studio 21.2
+- v0.5.1 (2026-12-11): Surface Tracker tracking from a script (`fusion_surface_tracker_track`),
+  render-verified; Phase 4 had wrongly concluded it was UI-only
 - v0.5.0 Phase 5 (2026-12-11): Resolve bridge. Comps move between Fusion Studio and Resolve timeline
   items, every `fusion_*` tool can run on a Resolve Fusion-page comp, plus stabilise, Smart Reframe,
   Fusion clips and Color page Magic Mask analysis. Verified on Resolve Studio 21.2.1 by frame export
@@ -712,9 +714,17 @@ Camera Tracker:
 Surface Tracker:
 
 - `fusion_surface_tracker_create(source_node, boundary=[{x, y}, ...], overlay_node, quality)`
-  builds the tracker with its boundary. Tracking it is UI-only on Fusion 21.2: the track buttons
-  return success from a script and track nothing, so they are not allow-listed. Select the node
-  and press Track Forward in Fusion's Inspector.
+  builds the tracker with its boundary.
+- `fusion_surface_tracker_track(node_name, direction="forward"|"reverse"|"bidirectional",
+  start_frame, confirm=true, replace)` tracks it over the render range as a job. It does what the
+  Inspector does before a track: views the tool (it only meshes and tracks while viewed), switches to
+  the Mesh stage so the mesh is built at the start frame, then to the Track stage, and presses the
+  track button. A bare button press skips those steps and tracks nothing, so `fusion_press_button`
+  refuses it (`SURFACE_TRACKER_NOT_READY`). Re-tracking a tool that already holds a track needs
+  `replace=true`: its settings are saved to a backup `.setting` and the mesh is regenerated.
+- Use the result with `fusion_set_node_input`: `ProcessStage` 3 (Result), `WarpOperation`
+  (`WarpOperation2Onto1` warps the overlay onto the input, `WarpOperationStabilize`, ...),
+  `OverlaySource` (`OverlayFrameFirst` / `OverlayFrameReference` with `ReferenceFrame`).
 
 ## Resolve Bridge (v0.5 Phase 5)
 
@@ -804,7 +814,7 @@ cycles wrote EXR files successfully.
 
 ## Versioning
 
-The project uses semantic versioning. The current release is `0.5.0`: v0.1 control (guarded
+The project uses semantic versioning. The current release is `0.5.1`: v0.1 control (guarded
 editing, graph building, diagnostics, graph export, Saver-targeted rendering), the v0.2
 settings, button/job, preview-render and mask tools, the v0.3 Tracker and Planar Tracker tools,
 the v0.4 Magic Mask, Camera Tracker and Surface Tracker tools, and the v0.5 Resolve bridge. Reserve `1.0.0` for broader production

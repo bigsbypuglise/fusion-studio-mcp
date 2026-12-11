@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.1 - 2026-12-11
+
+### Surface Tracker tracking from a script
+
+- New `fusion_surface_tracker_track(node_name, direction, start_frame, confirm, replace)` (107 tools).
+  Phase 4 concluded Surface Tracker tracking was UI-only; it was not. The track buttons only work
+  once the tool is viewed, its mesh is built (Mesh stage) and its `ProcessStage` is Track, which is
+  what the Inspector does when you click through its stages. The tool does those steps and then runs
+  the track as a job. Live: a plate sliding 0.015 of the width per frame was tracked 0-10 in 1.5 s, and
+  the warped overlay stayed within 0.47 px of the plate; a reverse re-track matched to 0.0 px.
+- Re-tracking a tool that holds a track needs `replace=true`; its settings are saved to a backup
+  `.setting` first and the mesh is regenerated.
+- The Surface Tracker track buttons are on the `fusion_press_button` allow-list, with a preflight
+  that refuses them (`SURFACE_TRACKER_NOT_READY`) until the mesh exists and the Track stage is set.
+- `fusion_surface_tracker_create` no longer warns that tracking is UI-only; it names the next step.
+- No UI automation was needed (Anj had allowed it for this).
+
 ## 0.5.0 - 2026-12-11
 
 ### Phase 5: Resolve bridge
