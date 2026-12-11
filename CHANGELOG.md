@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.3.0 - 2026-12-10
+
+### Phase 3: Tracker and Planar Tracker
+
+New MCP tools (15, 83 in total), all render-verified on Fusion Studio 21.2 against synthetic
+clips with known motion:
+
+- `fusion_tracker_create`: a Tracker with classic pattern points only. It is pasted with
+  `IsAI = False` slots, so there is no IntelliTrack slot and none of its freezes. Per-point pattern
+  and search sizes, pattern frame, and an optional imported `path` (external tracks).
+  Rolls back on failure.
+- `fusion_tracker_add_point`, `fusion_tracker_run` (forward / reverse / bidirectional as a job,
+  `confirm=true`), `fusion_tracker_get_path`, `fusion_tracker_set_path` (`replace=true`).
+- `fusion_tracker_set_operation` (match move, corner positioning, perspective positioning;
+  merge, corners, mapping, reference), `fusion_tracker_stabilize_setup`,
+  `fusion_tracker_link_output` (steady / unsteady / per-point outputs).
+- `fusion_planar_tracker_create`, `_set_region`, `_run` (refuses a missing region or the wrong
+  mode before Fusion can open its modal "Track failed" dialog), `_set_mode` (track / steady /
+  corner pin), `_create_planar_transform`, `_get_track_data` / `_set_track_data` (per-frame 3x3
+  homographies).
+
+Measured on the live tests: point tracks 0.01 px forward and reverse; steady link and stabilise
+drift 0 px; 4-point corner positioning within 0.6 px; planar region corners, steady and corner
+pin within 0.6 px; imported tracks behave like native ones.
+
+The IntelliTrack freeze from Phase 1 is avoided rather than fixed: it is tied to the
+IntelliTrack slot, and the new tools never create one. `fusion_link_input` still refuses
+Trackers that have a tracked IntelliTrack slot.
+
+Fixes:
+
+- `fusion_render_preview_frame` left the comp's render range and current frame at the
+  previewed frame. It now restores both.
+- Track jobs read only the console lines written during the job, so an old "Render failed" line
+  no longer marks a new job as failed.
+- `TrackReverse` is allow-listed as a track press. The Planar Tracker's `CreatePlanarTransform`
+  button is no longer allow-listed: from a script it returns success but creates nothing.
+
 ## 0.2.0 - 2026-12-10
 
 ### Phase 2: masks

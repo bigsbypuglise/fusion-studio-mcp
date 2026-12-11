@@ -10,8 +10,11 @@ One PR per phase; nothing merges to `main` without review.
 - Phase 2, masks: done (v0.2.0). Create any mask type, static and keyed shapes, point edits,
   properties, MultiPoly, matte → BitmapMask, masks following a Tracker or Planar Tracker.
   Open: reading B-spline shapes between keys (Fusion hides them from scripts).
-- Phase 3, Tracker and Planar Tracker: point tracks, track-to-transform links, planar track and
-  corner-pin, and the open IntelliTrack freeze.
+- Phase 3, Tracker and Planar Tracker: done (v0.3.0). Pattern-point Trackers (no IntelliTrack)
+  tracked forward and reverse, path read/write and import, match move / stabilise / corner
+  positioning, output links; Planar Tracker region, track, steady, corner pin, PlanarTransform and
+  track data as homographies. Open: Planar Stabilize mode (needs Compute Stabilization), IntelliTrack
+  by script (avoided, not fixed).
 - Phase 4, Magic Mask, Camera Tracker, Surface Tracker.
 - Phase 5, Resolve bridge.
 - Phase 6, workflow macros.

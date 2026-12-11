@@ -231,6 +231,8 @@ Machine: Windows 11 x64, standalone Fusion Studio **21.2** (`FUSIONS_Version`), 
   IntelliTrack slot froze Fusion (Not Responding, CPU flat). A Tracker pasted without the
   IntelliTrack slot tracks only after a viewer has shown it, and its track job ended with
   "Render did not complete"; Phase 3 looks into both. `fusion_link_input` refuses this case.
+  Phase 3: both come from the IntelliTrack slot; a Tracker pasted with `IsAI = false` slots
+  tracks and links cleanly (see the Phase 3 section).
 
 ## Confirmed Fusion 21.2 Behavior (v0.2 Phase 2, masks): 2026-12-10
 
@@ -316,12 +318,91 @@ Fusion pitfall found while building this:
   the active tool, places its rig at (−30000, −30000) and verifies its own connections
   (`PREVIEW_RIG_FAILED` otherwise). `fusion_add_loader` and the new mask tools do the same.
 
+## Confirmed Fusion 21.2 Behavior (v0.3 Phase 3, tracking): 2026-12-10
+
+Checked against synthetic clips with known motion, by reading tracked paths and by rendering
+(`fusion_render_preview_frame` red/alpha centroids and coverage). Errors are pixels of a 1920x1080
+frame. Live tests: `tests/test_live_trackers.py`. Test plates: the synthetic square clip
+(`tests/fixtures/synthetic_square_clip.json`, (0.3, 0.4) + (0.02, 0.01) per frame) and FastNoise
+pinned by a CornerPositioner whose corners move linearly (ground truth: the corner homography),
+merged over an opaque full-frame Background.
+
+Point Tracker:
+
+- A Tracker made by `comp.Paste` of a table whose `Trackers` slots are
+  `{IsAI = false, ID, PatternTime, PatternX, PatternY}` has classic pattern slots only: no
+  `IntelliTrack<N>` input. Its image input must be connected after the paste (the pasted
+  `SourceOp` link is not kept). Forward track: max 0.009 px; reverse (`PatternTime` = 20,
+  `TrackReverse` pressed at 20): max 0.009 px, mean 0.008 px.
+- Linking `Transform.Center` to such a Tracker's `SteadyPosition` does not freeze Fusion, and the
+  square stays put: steady drift 0.0 px. The Phase 1 freeze and the "Render did not complete" job
+  are tied to the IntelliTrack slot; the Phase 3 tools never create one.
+- `AddPointTracker` (pressed without viewing the tool) adds a pattern slot; `LoadSettings` with
+  an extended `Trackers` table returns True and adds nothing. The new slot's pattern is taken at
+  the comp's **current frame**, whatever time `SetInput` is given: move `CurrentTime` to the
+  pattern frame first. Slot 2 tracked to 0.009 px.
+- Track paths: `TrackedCenterN` is driven by a `PolyPath` (for example `<Tracker>Pattern1Path`,
+  Source `Position`) with a displacement `BezierSpline`. `LoadSettings` rewriting an existing path
+  (centre-relative `PolyLine` points + displacement 0..1) reads back to 1e-16; Fusion renames the
+  modifiers (`_1`) and keeps the animation. A slot with no path needs a new Tracker pasted with
+  the path (Phase 0 route); a Tracker pasted that way drives a steady link exactly like a tracked one.
+- Corner positioning, 4 points on the warped noise plate: default `AdaptiveMode` (0) drifted to
+  2.17 px over 20 frames; `AdaptiveMode` 1 (every frame) held 0.44 px. Then `Operation = 2`,
+  `Merge = 1` (FG only), a white full-frame `Foreground` and `TopLeft/TopRight/BottomLeft/
+  BottomRight` = 0..3 (the corner menus list the points in order): rendered alpha coverage equals
+  the tracked quad's area, centroid within 0.53 px.
+- Stabilise: `Operation = 1` (Match Move), `Merge = 0` (BG only); defaults `Position = 1`,
+  `Reference = 1` (start). The tracked square stays put in the Tracker's Output: drift 0.0 px.
+- Track presses run from the comp's render range. `comp.Render{Start, End}` (the preview
+  renderer) sets the render range and current frame to the rendered frame, so a preview at frame
+  20 made the next `TrackForward` run 20..20. `fusion_render_preview_frame` now restores both.
+- `comp.GetConsoleHistory(n)` returns entries from sequence n onwards plus `First`, `Last`,
+  `Count`, `Total`; track jobs now read only lines written after the press.
+
+Planar Tracker:
+
+- Image input `Background`; `TrackerType = "Point"` (Hybrid opened a dialog). `Pattern.Polygon`
+  points are relative to `Pattern.Center` (0.5, 0.5), same dict as masks.
+- It needs a stationary, full-frame image area. Tracking a CornerPositioner output on its own, or
+  a texture moved by a Transform, gave near-zero motion (errors around 110 px): the tracker
+  follows the image's domain of definition. Merged over an opaque full-frame Background, tracked
+  points were within 0.35 px.
+- `TrackToEnd` with no polygon opens a modal "Track failed: invalid pattern polygon" dialog that
+  blocks scripting. `fusion_planar_tracker_run` checks the region and the `Operation` first.
+- Track data: the `Track` input is driven by a `<name>Track` BezierSpline; keys are
+  `{1: frame, Flags, Value = Matrix {RefTime, RefSize = {1920, 1080}, RefAspect, ToRef = {0..15}}}`.
+  Extras on the spline: `SplineColor`, `PlanarTrackWidth/Height`, `PlanarTrackPixelAspectX/Y`,
+  `NameSet`. A fresh tracker already has the spline with one placeholder key
+  (`IsBogus = true`, identity) at the current frame.
+- `ToRef` convention: column-major 4x4; as a 3x3 homography on (x, y, 1) in 0..1 coordinates with
+  the origin bottom-left it is `[[m0, m4, m12], [m1, m5, m13], [m3, m7, m15]]`, mapping the
+  current frame to the reference frame (fit rms 0.024 px against the true homographies).
+- Writing track data: `LoadSettings` with the spline's `KeyFrames` replaced works (identity keys
+  → no motion); pasting a spline and `Track.ConnectTo(spline.Value)` also works and gave an
+  identical steady result.
+- Modes (`Operation`): `"Steady"` holds the plane still (red dot drift 0.28 px over 20 frames).
+  `"CornerPin"`: `CornerPin1.Image` takes the insert, `CornerPin1.TopLeft`... are set at the
+  reference frame, `CornerPin1.Enable = 1` (`NumberOfCornerPins` 1, `CornerPinMergeMode` 2,
+  `MappingType` 1 = perspective); insert centroid within 0.53 px. `"Stabilize"` needs
+  `Stabilize.ComputeStabilization` (not verified from scripts, not offered).
+- The `CreatePlanarTransform` button returns True from a script and creates nothing. Built by
+  hand (`AddTool("Dimension.PlanarTransform")`, `Input`, `Track.ConnectTo(<tracker track
+  spline>.Value)`), a dot drawn at the reference frame followed the plane within 0.34 px.
+
+Other:
+
+- `CornerPositioner` (registry id `CornerPositioner`): `MappingType` 1 = perspective
+  (homography-exact, 0.15 px), 0 = bilinear.
+- `FastNoise`: `Color1Alpha` defaults to 0 (transparent); set it to 1 for an opaque texture.
+  `Color2Red = 0` gives cyan noise, so a red marker can be measured by its red centroid.
+
 ### Not yet known (needs Anj or later phases)
 
-- Why IntelliTrack stalls under scripting.
+- Why IntelliTrack stalls under scripting (avoided since Phase 3: the tools never create the slot).
 - Camera Tracker solve on real footage, and export (`RunExporter`).
 - Surface Tracker track run.
-- Planar track accuracy (Phase 3 synthetic textured clip).
+- Planar Stabilize mode (`Stabilize.ComputeStabilization`) from a script.
+- Tracking accuracy on real footage (the Phase 3 numbers are from synthetic plates).
 
 ## Current Write API Limits
 

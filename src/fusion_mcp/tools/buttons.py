@@ -54,7 +54,7 @@ _TRACK_POINT = ("TrackForward", "TrackReverse", "TrackBidirectional", "TrackForw
 # button id -> (kind, verified-live-on-21.2)
 BUTTON_ALLOW_LIST: dict[str, dict[str, tuple[str, bool]]] = {
     "Tracker": {
-        **{button: (TRACK, button == "TrackForward") for button in _TRACK_POINT},
+        **{button: (TRACK, button in {"TrackForward", "TrackReverse"}) for button in _TRACK_POINT},
         "StopTracking": (STOP, False),
         "AddPointTracker": (QUICK, True),
         "AddIntelliTrack": (QUICK, False),
@@ -75,7 +75,8 @@ BUTTON_ALLOW_LIST: dict[str, dict[str, tuple[str, bool]]] = {
         "GoToReferenceTime": (QUICK, False),
         "SetSteadyTimeToNow": (QUICK, False),
         "GoToSteadyTime": (QUICK, False),
-        "CreatePlanarTransform": (QUICK, False),
+        # CreatePlanarTransform is left out: pressed from a script on 21.2 it returns True
+        # and creates nothing. fusion_planar_tracker_create_planar_transform builds one.
         "CreateCornerPin": (QUICK, False),
         "RemoveCornerPin": (DESTRUCTIVE, False),
         "TrimToStart": (DESTRUCTIVE, False),
@@ -132,6 +133,7 @@ class Job:
     state: str = "running"
     finished_at: float | None = None
     console: list[str] = field(default_factory=list)
+    console_start: int | None = None  # console sequence number before the press
 
 
 _JOBS: dict[str, Job] = {}
@@ -144,6 +146,23 @@ def _console_tail(comp: Any, count: int = 6) -> list[str]:
         return []
     lines = [str(entry.get("Text", "")).strip() for entry in history.values() if isinstance(entry, dict)]
     return [line for line in lines if line][-count:]
+
+
+def _console_total(comp: Any) -> int | None:
+    history = safe_call(comp, "GetConsoleHistory", 1)
+    total = history.get("Total") if isinstance(history, dict) else None
+    return int(total) if isinstance(total, (int, float)) else None
+
+
+def _console_since(comp: Any, sequence: int) -> list[str]:
+    """Console lines written after ``sequence`` (``GetConsoleHistory(n)`` starts at entry n)."""
+
+    history = safe_call(comp, "GetConsoleHistory", sequence + 1) or {}
+    if not isinstance(history, dict):
+        return []
+    entries = sorted((key, entry) for key, entry in history.items() if isinstance(key, int) and isinstance(entry, dict))
+    lines = [str(entry.get("Text", "")).strip() for _, entry in entries]
+    return [line for line in lines if line]
 
 
 def _button_inputs(tool: Any, allow: dict[str, tuple[str, bool]]) -> list[dict[str, Any]]:
@@ -319,6 +338,7 @@ def fusion_press_button(
             ) | {"requested_state": requested}
 
     when = float(at_time) if at_time is not None else float(safe_call(comp, "GetAttrs", "COMPN_CurrentTime") or 0)
+    console_start = _console_total(comp)
     thread, result = _press_in_thread(comp, tool, input_id or button_id, when, view=kind == TRACK)
     thread.join(PRESS_TIMEOUT_S)
     if thread.is_alive():
@@ -371,6 +391,7 @@ def fusion_press_button(
         comp=comp,
         tool=tool,
         press_result=result,
+        console_start=console_start,
     )
     _JOBS[job.job_id] = job
     response = fusion_get_job_status(job.job_id, wait=wait, timeout_s=timeout_s)
@@ -426,8 +447,15 @@ def _refresh(job: Job, comp: Any) -> None:
     if safe_call(comp, "GetAttrs", "COMPB_Rendering"):
         return
     job.finished_at = time.time()
-    job.console = _console_tail(comp)
-    failed = any("Render failed" in line or "ERROR" in line for line in job.console[-2:])
+    if job.console_start is not None:
+        # Judge only lines this job wrote: an earlier run's "ERROR: Render failed" can
+        # still sit in the last console lines (a false "failed" seen live on 21.2).
+        new_lines = _console_since(comp, job.console_start)
+        job.console = new_lines[-6:]
+        failed = any("Render failed" in line or line.startswith("ERROR") for line in new_lines)
+    else:
+        job.console = _console_tail(comp)
+        failed = any("Render failed" in line or "ERROR" in line for line in job.console[-2:])
     job.state = "failed" if failed else "finished"
     _release_viewer(job, comp)
 

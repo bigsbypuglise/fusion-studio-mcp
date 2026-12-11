@@ -82,7 +82,9 @@ def channel_stats(path: Path) -> dict[str, Any]:
     ``alpha_coverage`` is the fraction of pixels with alpha > 0.5. ``alpha_centroid`` is
     the alpha-weighted centre in Fusion's normalised image space (0..1, origin bottom
     left, like ``Center``); ``alpha_bbox`` bounds the pixels with alpha > 0.5 in the
-    same space. Both are None when the frame has no alpha.
+    same space. Both are None when the frame has no alpha. ``red_centroid`` is the
+    red-weighted centre in the same space (None for a black frame), for images whose
+    alpha is solid, such as a white square on an opaque black plate.
     """
 
     img = read_png(path)
@@ -97,6 +99,7 @@ def channel_stats(path: Path) -> dict[str, Any]:
     covered = 0
     pixels = 0
     weight = weight_x = weight_y = 0.0
+    red_weight = red_x = red_y = 0.0
     box = [width, height, -1, -1]  # min x, min y (top-down), max x, max y
     for row_index, row in enumerate(img["rows"]):
         values = row if depth == 8 else struct.unpack(f">{len(row) // 2}H", row)
@@ -105,6 +108,12 @@ def channel_stats(path: Path) -> dict[str, Any]:
             totals[ch] += sum(chan)
             mins[ch] = min(mins[ch], min(chan))
             maxs[ch] = max(maxs[ch], max(chan))
+        red = values[0::channels]
+        red_row = sum(red)
+        if red_row:
+            red_weight += red_row
+            red_x += sum((x + 0.5) * value for x, value in enumerate(red) if value)
+            red_y += (row_index + 0.5) * red_row
         if has_alpha:
             alpha = values[channels - 1 :: channels]
             row_weight = sum(alpha)
@@ -126,6 +135,9 @@ def channel_stats(path: Path) -> dict[str, Any]:
         for i, name in enumerate(names)
     }
     result: dict[str, Any] = {"width": width, "height": height, "bit_depth": depth, "channels": stats}
+    result["red_centroid"] = (
+        [round(red_x / red_weight / width, 6), round(1 - red_y / red_weight / height, 6)] if red_weight else None
+    )
     if has_alpha:
         result["alpha_coverage"] = round(covered / pixels, 6)
         result["alpha_centroid"] = (

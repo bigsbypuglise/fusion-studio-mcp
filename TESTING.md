@@ -267,6 +267,42 @@ in shape units; ellipse areas aspect-corrected), centroids within 0.005 for trac
 Last run, 2026-12-10, Windows 11, Fusion Studio 21.2: 5/5 mask live tests, 15/15 live tests across all
 `tests/test_live_*.py` files, 91 unit tests passed; ruff clean.
 
+## Phase 3 Tracker and Planar Tracker (v0.3)
+
+Unit tests (no Fusion): `tests/test_trackers.py` covers the ToRef matrix conversion and inverse,
+path and region parsing, the pasted Tracker table (IsAI = False slots, imported paths, rollback),
+run guards (no image, no region, wrong mode), corner/merge/reference validation, output names,
+the placeholder track key, track-data writes, the job console window and the preview time restore.
+
+Live tests (Windows, Fusion Studio 21.2 running):
+
+```powershell
+$env:RUN_FUSION_LIVE_TESTS = "1"
+.venv\Scripts\python.exe -m pytest -v -s -o faulthandler_timeout=400 tests\test_live_trackers.py
+```
+
+`-s` prints the measured errors (pixels of a 1920x1080 frame). Pass criteria from the brief:
+point tracks mean < 0.5 px and max < 2 px; steady drift < 1 px; corner positioning and planar
+corners within 2 px; imported tracks to the same thresholds. Last run:
+
+| Check | Result |
+|---|---|
+| Square, forward track | mean 0.008 px, max 0.011 px |
+| Square, reverse track (pattern at frame 20) | mean 0.008 px, max 0.011 px |
+| Steady link (`Transform.Center` ← `SteadyPosition`) | drift 0.000 px |
+| `fusion_tracker_stabilize_setup` output | drift 0.000 px |
+| Point added with `fusion_tracker_add_point` | mean 0.008 px, max 0.011 px |
+| Imported path read back / steady link from it | 0.000 px / drift 0.000 px |
+| Corner positioning, 4 points on a perspective-warped plate (every-frame adaptive) | tracks max 0.44 px; rendered insert centroid ≤ 0.34 px, coverage within 0.2% |
+| Planar region corners (homography vs truth, 21 frames) | max 0.30 px |
+| Planar steady (red dot) | drift 0.28 px |
+| Planar corner pin (insert centroid) | ≤ 0.58 px |
+| PlanarTransform (dot drawn at the reference frame) | ≤ 0.24 px |
+| Track data copied to a second Planar Tracker | steady drift 0.28 px (identical) |
+
+Last run, 2026-12-10, Windows 11, Fusion Studio 21.2: 4/4 tracker live tests, 19/19 live tests across
+all `tests/test_live_*.py` files, 106 unit tests passed; ruff clean.
+
 ## Production Safety
 
 Do not run future write-operation tests on an important comp. Use a new disposable composition and save test outputs under `examples/` or `deliverables/test-renders/`.
