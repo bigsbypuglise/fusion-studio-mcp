@@ -1,6 +1,7 @@
 {
-  "created_at": "2026-12-10T16:56:07",
+  "created_at": "2026-12-10T18:05:14",
   "platform": "win32",
+  "render_dir_name": "fusionmcp_probe_4x5enr8j",
   "cases": {
     "environment": {
       "case": "environment",
@@ -18,7 +19,7 @@
         },
         "note": "Free Fusion returns None from AddTool for Studio-only tools; all instantiating implies a Studio licence."
       },
-      "elapsed_s": 0.7
+      "elapsed_s": 0.8
     },
     "registry": {
       "case": "registry",
@@ -386,7 +387,7 @@
         ],
         "unreadable_entries": 0
       },
-      "elapsed_s": 0.6
+      "elapsed_s": 0.7
     },
     "schemas": {
       "case": "schemas",
@@ -12294,7 +12295,7 @@
           ]
         }
       },
-      "elapsed_s": 1.4
+      "elapsed_s": 1.5
     },
     "settings_roundtrip": {
       "case": "settings_roundtrip",
@@ -12351,7 +12352,7 @@
           "inputs_equal": true
         }
       },
-      "elapsed_s": 1.0
+      "elapsed_s": 1.1
     },
     "polyline_static": {
       "case": "polyline_static",
@@ -12365,7 +12366,7 @@
         "render_verified": true,
         "coordinate_note": "points are centre-relative; X normalised to width, Y normalised to height"
       },
-      "elapsed_s": 3.5
+      "elapsed_s": 3.6
     },
     "polyline_keyed": {
       "case": "polyline_keyed",
@@ -12388,7 +12389,7 @@
         },
         "render_verified": true
       },
-      "elapsed_s": 9.5
+      "elapsed_s": 9.2
     },
     "bspline": {
       "case": "bspline",
@@ -12401,7 +12402,7 @@
         "render_verified_route": "settings",
         "note": "B-spline control points round the corners, so coverage is below the 0.25 control-hull area."
       },
-      "elapsed_s": 6.3
+      "elapsed_s": 6.2
     },
     "mask_chain": {
       "case": "mask_chain",
@@ -12441,7 +12442,7 @@
           "UnsteadyPosition1"
         ]
       },
-      "elapsed_s": 0.8
+      "elapsed_s": 0.9
     },
     "tracker_point_track": {
       "case": "tracker_point_track",
@@ -12452,21 +12453,21 @@
           "Point 2"
         ],
         "finished": true,
-        "elapsed_s": 6.51,
+        "elapsed_s": 6.91,
         "path_modifier": "PolyPath",
         "error_vs_truth": {
           "mean_px": 0.0078,
           "max_px": 0.0105
         },
         "console": [
-          "Render completed successfully at Thu 4:56PM - Total Time: 0h 0m 0.17s, Average: 5.98 frames/second",
-          "Render started at Thu 4:56PM  (Range: 0.0 to 0.0)",
-          "Render completed successfully at Thu 4:56PM - Total Time: 0h 0m 0.17s, Average: 6.01 frames/second",
-          "Render started at Thu 4:56PM  (Range: 0.0 to 20.0)"
+          "Render completed successfully at Thu 6:05PM - Total Time: 0h 0m 0.18s, Average: 5.54 frames/second",
+          "Render started at Thu 6:05PM  (Range: 0.0 to 0.0)",
+          "Render completed successfully at Thu 6:05PM - Total Time: 0h 0m 0.18s, Average: 5.59 frames/second",
+          "Render started at Thu 6:05PM  (Range: 0.0 to 20.0)"
         ],
         "route": "SetActiveTool + CurrentFrame.ViewOn(tool) + SetInput('TrackForward', 1, time)"
       },
-      "elapsed_s": 7.8
+      "elapsed_s": 8.3
     },
     "tracker_path_import": {
       "case": "tracker_path_import",
@@ -12510,7 +12511,7 @@
         "max_abs_error": 1.1102230246251565e-16,
         "verified": true
       },
-      "elapsed_s": 1.2
+      "elapsed_s": 1.3
     },
     "planar_track": {
       "case": "planar_track",
@@ -12519,15 +12520,15 @@
         "pattern_polygon_set": true,
         "pattern_polygon_readback_points": 4,
         "finished": true,
-        "elapsed_s": 0.52,
+        "elapsed_s": 0.5,
         "track_modifier": [
           "PlanarTracker1Track"
         ],
         "console": [
           "fuPrevImgTM = m_Render->GetLastCurrImgTM();",
           "END Process_TrackAdaptive time = 20.000000",
-          "Render completed successfully at Thu 4:56PM - Total Time: 0h 0m 0.38s, Average: 52.10 frames/second",
-          "just before destroying m_Render = 0000022FBE17FD80"
+          "Render completed successfully at Thu 6:05PM - Total Time: 0h 0m 0.38s, Average: 52.00 frames/second",
+          "just before destroying m_Render = 00000231E7B4DD00"
         ],
         "note": "Accuracy is not judged here (Phase 3 needs textured footage). Default TrackerType (Hybrid) opened a modal 'PlanarTracker1' dialog in one run and froze the bridge; use 'Point' for scripted runs."
       },
@@ -12576,10 +12577,35 @@
           "2": "Sub",
           "3": "Select"
         },
-        "note": "Strokes is an opaque MagicMaskStrokes object; needs a hand-built fixture to learn its settings form."
+        "note": "Strokes is opaque to GetInput/SetInput; see magic_mask_track for the settings form (learned from tests/fixtures/Composition28MAGICKMASK.comp)."
       },
-      "elapsed_s": 0.7
+      "elapsed_s": 0.8
+    },
+    "magic_mask_track": {
+      "case": "magic_mask_track",
+      "status": "ok",
+      "result": {
+        "direct_item_assignment_value": {
+          "__ctor": "MagicMaskStrokes"
+        },
+        "direct_add_modifier_returned": true,
+        "paste_returned": true,
+        "track_finished": true,
+        "track_elapsed_s": 1.03,
+        "iou_vs_truth": {
+          "0": 0.9998,
+          "10": 1.0,
+          "20": 1.0
+        },
+        "render_verified": true,
+        "console": [
+          "Render started at Thu 6:05PM  (Range: 10.0 to 10.0)",
+          "Render completed successfully at Thu 6:06PM - Total Time: 0h 0m 0.19s, Average: 5.16 frames/second",
+          "Render started at Thu 6:06PM  (Range: 20.0 to 20.0)",
+          "Render completed successfully at Thu 6:06PM - Total Time: 0h 0m 0.19s, Average: 5.35 frames/second"
+        ]
+      },
+      "elapsed_s": 12.3
     }
-  },
-  "render_dir_name": "fusionmcp_probe_n9vrx77g"
+  }
 }

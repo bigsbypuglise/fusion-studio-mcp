@@ -174,8 +174,8 @@ Machine: Windows 11 x64, standalone Fusion Studio **21.2** (`FUSIONS_Version`), 
 | Camera Tracker Auto Track | scriptable with recipe | image input is `ImageToTrack` (not `Input`); recipe with `AutoTrack` runs | console: tracking ran; synthetic square gave no usable features |
 | Camera Tracker Solve | blocked by dialog when no tracks | `DoSolve` with no tracks opened a modal window titled `CameraTracker1` and froze the bridge | needs real footage before judging |
 | Magic Mask node + settings | scriptable | `AddTool("MagicMask")`; `Mode` (Faster/Better), `StrokeMode` (Add/Sub/Select), matte finesse sliders, track/cache buttons all exposed | `magic_mask_inspect` case |
-| Magic Mask point/stroke placement | unknown, needs fixture | `Strokes` is an opaque `MagicMaskStrokes` value; empty one saves as `{"__ctor": "MagicMaskStrokes"}`. Need Anj's hand-built Magic Mask comp to learn the stored form | — |
-| Magic Mask tracking | not yet tried | same buttons as Tracker; will try the recipe once strokes can be written | — |
+| Magic Mask point/stroke placement | settings-only | `Strokes` is driven by a `BezierSpline` `<name>Strokes`; each key's `Value = MagicMaskStrokes { PosStrokes = {{x, y}, ...}, NegStrokes = {{x, y}, ...} }`, one key per reference frame, points 0..1 with a bottom-left origin (like `Center`). `tool.Strokes[frame] = {...}` creates the key but stores empty strokes; `comp.Paste()` of a MagicMask + strokes table works. The pasted table must include `UseLegacyMagicMask = 0` and `ReferenceTime`, or the matte renders empty | learned from Anj's fixture `tests/fixtures/Composition28MAGICKMASK.comp` |
+| Magic Mask tracking | scriptable with recipe | button recipe with `TrackForward` (Magic Mask v2, `Mode = Better`) | IoU vs ground truth **0.9998 / 1.0 / 1.0** at frames 0 / 10 / 20 on the synthetic clip (brief target > 0.9) |
 | Surface Tracker | instantiates, run untested | native `SurfaceTracker` (not an OFX ID); data inputs `BoundaryCollection`, `FuTriMesh`, `WarpableCanvas`, `PinnableCanvas` | `schemas` case |
 | Mocha Pro OFX | present | `ofx.com.borisfx.ofx.mochaPro` is installed here; a possible planar fallback, not probed | `registry` case |
 
@@ -199,7 +199,6 @@ Machine: Windows 11 x64, standalone Fusion Studio **21.2** (`FUSIONS_Version`), 
 
 ### Not yet known (needs Anj or later phases)
 
-- Magic Mask stroke data format and whether scripted strokes + `TrackForward` produce a matte (needs a hand-built fixture comp).
 - Why IntelliTrack stalls under scripting.
 - Camera Tracker solve on real footage, and export (`RunExporter`).
 - Surface Tracker track run.

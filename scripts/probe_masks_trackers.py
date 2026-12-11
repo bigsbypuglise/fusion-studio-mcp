@@ -615,7 +615,99 @@ def case_magic_mask_inspect(fusion: Any, out: Path) -> dict[str, Any]:
         "saved_inputs": saved.get("Inputs"),
         "modes": mm.Mode.GetAttrs().get("INPIDT_MultiButtonControl_ID"),
         "stroke_modes": mm.StrokeMode.GetAttrs().get("INPIDT_MultiButtonControl_ID"),
-        "note": "Strokes is an opaque MagicMaskStrokes object; needs a hand-built fixture to learn its settings form.",
+        "note": "Strokes is opaque to GetInput/SetInput; see magic_mask_track for the settings form "
+        "(learned from tests/fixtures/Composition28MAGICKMASK.comp).",
+    }
+
+
+def _square_iou(png: Path, cx: float, cy: float, half_w: float) -> float:
+    """IoU of rendered alpha (>0.5) against the synthetic square, sampled every 2nd pixel."""
+    img = read_png(png)
+    w, h, ch = img["width"], img["height"], img["channels"]
+    inter = union = 0
+    for y in range(0, h, 2):
+        row = img["rows"][y]
+        for x in range(0, w, 2):
+            if img["depth"] == 8:
+                a = row[x * ch + ch - 1] / 255
+            else:
+                a = struct.unpack(">H", row[(x * ch + ch - 1) * 2 : (x * ch + ch) * 2])[0] / 65535
+            v = a > 0.5
+            t = abs(x + 0.5 - cx * w) < half_w * w and abs((h - y - 0.5) - cy * h) < half_w * w
+            inter += v and t
+            union += v or t
+    return inter / union if union else 0.0
+
+
+def case_magic_mask_track(fusion: Any, out: Path) -> dict[str, Any]:
+    """Strokes are written through the settings route (Paste), then tracked with the button recipe.
+
+    Stored form (from the fixture): Strokes input -> BezierSpline '<name>Strokes'; each keyframe's
+    Value = MagicMaskStrokes { PosStrokes = {{x, y}, ...}, NegStrokes = {{x, y}, ...} }, one key per
+    reference frame. Coordinates are 0..1 with a bottom-left origin, like Center inputs.
+    """
+    comp = new_comp(fusion)
+    merge, rect = synthetic_clip(comp)
+    probe = add(comp, "MagicMask", 12, 1)
+    if probe is None:
+        return {"available": False}
+    direct_mod = probe.AddModifier("Strokes", "BezierSpline")
+    probe.Strokes[0] = {"PosStrokes": {1: {1: 0.3, 2: 0.4}}}
+    direct_saved = probe.SaveSettings()["Tools"].get(f"{probe.Name}Strokes", {})
+    direct_value = next(iter(direct_saved.get("KeyFrames", {}).values()), {}).get("Value")
+    probe.Delete()
+
+    name = "FMC_MagicMask"
+    table = {
+        "Tools": {
+            name: {
+                "__ctor": "MagicMask",
+                "Inputs": {
+                    "Mode": {"__ctor": "Input", "Value": {"__ctor": "FuID", 1: "Better"}},
+                    "ReferenceTime": {"__ctor": "Input", "Value": 0},
+                    # A fresh AddTool saves UseLegacyMagicMask = 0; a pasted table without it
+                    # renders an empty matte.
+                    "UseLegacyMagicMask": {"__ctor": "Input", "Value": 0},
+                    "Strokes": {"__ctor": "Input", "SourceOp": f"{name}Strokes", "Source": "Value"},
+                },
+            },
+            f"{name}Strokes": {
+                "__ctor": "BezierSpline",
+                "KeyFrames": {
+                    0.0: {
+                        1: 0,
+                        "Flags": {"Linear": True, "LockedY": True},
+                        "Value": {
+                            "__ctor": "MagicMaskStrokes",
+                            "PosStrokes": {1: {1: 0.3, 2: 0.4}},
+                            "NegStrokes": {1: {1: 0.9, 2: 0.9}},
+                        },
+                    }
+                },
+            },
+        }
+    }
+    before = {t.Name for t in comp.GetToolList(False).values()}
+    pasted = comp.Paste(table)
+    mm = next(t for t in comp.GetToolList(False).values() if t.Name not in before and t.GetAttrs("TOOLS_RegID") == "MagicMask")
+    mm.Input.ConnectTo(merge.Output)
+    comp.CurrentTime = 0
+    press(comp, mm, "TrackForward", 0)
+    finished, elapsed = wait_not_rendering(comp, 120)
+    iou = {}
+    for f in (0, 10, 20):
+        png = render_frame(comp, mm, f, out, f"magicmask_{f}")
+        cx, cy = rect.Center[f][1], rect.Center[f][2]
+        iou[f] = round(_square_iou(png, cx, cy, 0.04), 4) if png else None
+    return {
+        "direct_item_assignment_value": direct_value,
+        "direct_add_modifier_returned": direct_mod,
+        "paste_returned": pasted,
+        "track_finished": finished,
+        "track_elapsed_s": elapsed,
+        "iou_vs_truth": iou,
+        "render_verified": all(v is not None and v > 0.9 for v in iou.values()),
+        "console": console_tail(comp),
     }
 
 
@@ -662,6 +754,7 @@ CASES: dict[str, tuple[Callable[[Any, Path], dict[str, Any]], bool]] = {
     "tracker_path_import": (case_tracker_path_import, False),
     "planar_track": (case_planar_track, False),
     "magic_mask_inspect": (case_magic_mask_inspect, False),
+    "magic_mask_track": (case_magic_mask_track, False),
     "risky_intellitrack": (case_risky_intellitrack, True),
     "risky_camera_tracker": (case_risky_camera_tracker, True),
 }
