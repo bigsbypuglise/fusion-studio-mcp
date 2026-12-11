@@ -22,16 +22,20 @@ from fusion_mcp.fusion_connection import (
     plain_value,
     safe_call,
 )
-from fusion_mcp.safety import composition_edit_scope
+from fusion_mcp.safety import add_tool_detached, composition_edit_scope
 from fusion_mcp.tools.editing import _active_comp, _find_tool, _tool_name
 
 # Phase 0 capability table (Fusion Studio 21.2, Windows); see FUSION_API_NOTES.md.
 CAPABILITIES: dict[str, dict[str, str]] = {
-    "polygon_mask_points": {"status": "scriptable", "route": "Polyline input dict; disconnect auto BezierSpline for static"},
-    "polygon_mask_keyframes": {"status": "scriptable", "route": "tool.Polyline[frame] = dict"},
-    "bspline_mask_points": {"status": "settings-only", "route": "LoadSettings with BSplinePolyline __ctor"},
-    "ellipse_rectangle_masks": {"status": "scriptable", "route": "SetInput; Rectangle Height is height-relative, Ellipse width-relative"},
-    "mask_chains": {"status": "scriptable", "route": "fusion_connect_mask with paint_mode"},
+    "polygon_mask_points": {"status": "scriptable", "route": "fusion_create_mask / fusion_set_mask_shape (static Polyline dict)"},
+    "polygon_mask_keyframes": {"status": "scriptable", "route": "fusion_animate_mask / fusion_edit_mask_points (Polyline[frame] = dict)"},
+    "bspline_mask_points": {"status": "settings-only", "route": "fusion_set_mask_shape / fusion_animate_mask via LoadSettings; in-between frames not readable"},
+    "multipoly_masks": {"status": "scriptable", "route": "fusion_multipoly_add_shape (AddPolygon; per-shape PaintMode)"},
+    "ellipse_rectangle_masks": {"status": "scriptable", "route": "fusion_create_mask; Rectangle Height is height-relative, Ellipse width-relative"},
+    "bitmap_masks": {"status": "scriptable", "route": "fusion_mask_from_matte_sequence (Loader or image node -> BitmapMask)"},
+    "mask_chains": {"status": "scriptable", "route": "fusion_connect_mask / fusion_create_mask combine_with, paint_mode on the receiving mask"},
+    "mask_follows_tracker": {"status": "scriptable", "route": "fusion_attach_mask_to_track: Center <- UnsteadyPosition (expression keeps offset)"},
+    "mask_follows_planar": {"status": "scriptable", "route": "fusion_attach_mask_to_track: PlanarTransform on the tracker's Track spline"},
     "point_number_links": {"status": "scriptable", "route": "fusion_link_input"},
     "point_tracking": {"status": "scriptable-with-recipe", "route": "AddPointTracker + Enabled1=0, fusion_press_button TrackForward"},
     "intellitrack": {"status": "not-reliable", "route": "stalls under scripting on 21.2"},
@@ -188,7 +192,8 @@ def fusion_add_loader(
         )
     try:
         with composition_edit_scope(comp, "Add Loader"):
-            tool = comp.AddTool("Loader", x if x is not None else -32768, y if y is not None else -32768)
+            # Detached: an auto-placed tool would otherwise be wired to the active tool.
+            tool = add_tool_detached(comp, "Loader", x, y)
             if not tool:
                 raise RuntimeError("Fusion returned no tool from AddTool('Loader').")
             tool.SetInput("Clip", str(media))

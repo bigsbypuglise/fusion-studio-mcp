@@ -238,6 +238,35 @@ $env:RUN_FUSION_LIVE_TESTS = "1"
 Last run, 2026-12-10, Windows 11, Fusion Studio 21.2: 5/5 Phase 1 live tests and the 5 existing live
 tests passed; 73 unit tests passed.
 
+## Phase 2 Masks (v0.2)
+
+Unit tests (no Fusion): `tests/test_masks.py` models Fusion's polygon keys with fakes and covers point
+parsing, shape/image space, point edits, the replace / key-exists / point-count rules, B-spline key
+tables, property validation, the detached `AddTool` helper and the alpha centroid.
+
+Live tests (Windows, Fusion Studio 21.2 running):
+
+```powershell
+$env:RUN_FUSION_LIVE_TESTS = "1"
+.venv\Scripts\python.exe -m pytest -v -o faulthandler_timeout=150 tests\test_live_masks.py
+```
+
+Every shape is checked by rendering: alpha coverage within 2% of the analytic area (shoelace area
+in shape units; ellipse areas aspect-corrected), centroids within 0.005 for tracked masks.
+
+- Polygon: 6-point static shape read back below 1e-6; keys at 0/10/20 with an interpolated frame 5
+  whose rendered area matches its read-back; point 3 moved at frame 10; a point inserted on every
+  key; an image-space shape; invert; a mask on a Blur's `EffectMask`; error codes for overwriting
+  without `replace`, an existing key and a changed point count.
+- Ellipse, rectangle, triangle, static and keyed B-spline, a three-shape MultiPoly with a subtracted
+  shape, and a rectangle minus an ellipse through `combine_with`.
+- A pasted path Tracker (0.3, 0.4) → (0.7, 0.6) drives one mask by link and an offset mask by
+  expression; a Planar Tracker with a crafted `Track` matrix moves a mask through a PlanarTransform.
+- A rendered matte PNG loaded into a BitmapMask on a clean comp, and its inverse.
+
+Last run, 2026-12-10, Windows 11, Fusion Studio 21.2: 5/5 mask live tests, 15/15 live tests across all
+`tests/test_live_*.py` files, 91 unit tests passed; ruff clean.
+
 ## Production Safety
 
 Do not run future write-operation tests on an important comp. Use a new disposable composition and save test outputs under `examples/` or `deliverables/test-renders/`.

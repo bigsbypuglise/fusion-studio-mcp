@@ -7,7 +7,9 @@ One PR per phase; nothing merges to `main` without review.
 - Phase 0, discovery: done. Capability table in `FUSION_API_NOTES.md`.
 - Phase 1, foundations: done. Settings route, mask and link tools, button/job model with dialog
   detection, preview-frame renders, comp and Loader tools.
-- Phase 2, masks: polygon/B-spline/ellipse/rectangle creation, keyed shapes, mask chains.
+- Phase 2, masks: done (v0.2.0). Create any mask type, static and keyed shapes, point edits,
+  properties, MultiPoly, matte → BitmapMask, masks following a Tracker or Planar Tracker.
+  Open: reading B-spline shapes between keys (Fusion hides them from scripts).
 - Phase 3, Tracker and Planar Tracker: point tracks, track-to-transform links, planar track and
   corner-pin, and the open IntelliTrack freeze.
 - Phase 4, Magic Mask, Camera Tracker, Surface Tracker.
