@@ -484,10 +484,21 @@ All three are Fusion Studio tools (the live tests carry `@pytest.mark.studio_onl
 - `BoundaryCustom` = `{__ctor: "BoundaryCollection", NumPositiveBounds: 1, BoundaryPoints: {1: {1: x1, 2: y1,
   3: x2, ...}}}`: a flat list. It round-trips through `comp.Paste`; a nested `{1: {1: x, 2: y}}` list did not
   (it read back as zeros).
-- `RegenerateMesh` from a script did nothing; the first `TrackForward` press with the tool viewed built
-  `MeshCustom` and set `TrackedRange` to (0, 0). Further presses of `TrackForward`, `TrackBidirectional` and
-  `TrackForwardFromCurrentTime` returned True and tracked nothing (no render, `TrackedRange` stayed 0..0, 30 s
-  of polling). Tracking a Surface Tracker is UI-only on 21.2; its track buttons are off the allow-list.
+- ~~Tracking is UI-only~~: corrected in v0.5.1 (2026-12-11). Tracking is scriptable; Phase 4 pressed the
+  buttons while `ProcessStage` was still Bounds (0). What works, matching the Inspector's stage row
+  (`ProcessStage` 0 Bounds, 1 Mesh, 2 Track, 3 Result):
+  1. View the tool (`comp.CurrentFrame.ViewOn(tool, 1)`) at the start frame. Not viewed, nothing happens:
+     no mesh, `TrackedRange` stays (-1, -1).
+  2. `SetInput("ProcessStage", 1)`: the mesh is built at the current frame within about a second and
+     `TrackedRange` reads (t, t). Works inside `comp.Lock()` / undo.
+  3. `SetInput("ProcessStage", 2)`, then press `TrackForward` (or `TrackReverse` from the last frame) with the
+     time argument. Frames 0-10 tracked in about 1.5 s.
+  4. `RegenerateMesh` pressed in the Mesh stage resets a tracked tool to (t, t), discarding the track;
+     re-entering the Mesh stage without it keeps the track.
+- The Inspector's "Bound N Too Few Points" label after a scripted boundary is stale; it reads "Bound 1"
+  once the tool is reselected, and the boundary meshes correctly.
+- Fusion's Inspector buttons (`Fusion::CustomButton`) expose UIA Invoke, but Invoke does nothing. A
+  `PostMessage` click on the main window does press them (not needed in the end).
 
 ## Confirmed DaVinci Resolve Studio 21.2.1 Behavior (v0.5 Phase 5, Resolve bridge): 2026-12-11
 

@@ -18,7 +18,7 @@ One PR per phase; nothing merges to `main` without review.
 - Phase 4, Magic Mask, Camera Tracker, Surface Tracker: done (v0.4.0). Magic Mask from points
   (create, track any direction, status, matte finesse); Camera Tracker auto track, solve (refused
   without enough tracks), solve report and scene export; Surface Tracker creation with a boundary.
-  Open: Surface Tracker tracking is UI-only on 21.2 (a UI-automation fallback needs Anj's yes);
+  Surface Tracker tracking added in v0.5.1 (scriptable after all: view, Mesh stage, Track stage). Open:
   Camera Tracker on real footage; `UpdatePreviousExport` (no effect from scripts).
 - Phase 5, Resolve bridge: done (v0.5.0, Resolve Studio 21.2.1). Comp import/export between Fusion Studio
   and timeline items (import adds a comp; replacing needs `replace=true` and backs up), `fusion_*` tools on a

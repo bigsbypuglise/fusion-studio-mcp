@@ -94,6 +94,7 @@ from .tools.camera_tracker import (
     fusion_camera_tracker_get_solve_report,
     fusion_camera_tracker_solve,
     fusion_surface_tracker_create,
+    fusion_surface_tracker_track,
 )
 from .tools.magic_mask import (
     fusion_magic_mask_create,
@@ -1143,11 +1144,33 @@ def build_server():
         y: float | None = None,
     ) -> dict:
         """Create a Surface Tracker with a boundary polygon [{x, y}] (0..1) and optional
-        overlay. Tracking it is UI-only on Fusion 21.2 (press Track Forward in Fusion)."""
+        overlay. Track it next with fusion_surface_tracker_track."""
 
         return fusion_surface_tracker_create(
             source_node, boundary=boundary, name=name, overlay_node=overlay_node, quality=quality,
             motion_range=motion_range, mesh_rigidity=mesh_rigidity, point_limit=point_limit, x=x, y=y,
+        )
+
+    @server.tool()
+    def fusion_surface_tracker_track_tool(
+        node_name: str,
+        direction: str = "forward",
+        start_frame: float | None = None,
+        confirm: bool = False,
+        replace: bool = False,
+        wait: bool = True,
+        timeout_s: float = 600.0,
+    ) -> dict:
+        """Track a Surface Tracker over the render range: direction forward (from the start),
+        reverse (from the end) or bidirectional (from start_frame). Views the tool, builds the
+        mesh and switches to the Track stage first, then runs the track as a job (poll it with
+        fusion_get_job_status when wait=false). Needs confirm=true; re-tracking a tool that
+        already holds a track needs replace=true (old settings are backed up to a .setting).
+        Warp the overlay with its WarpOperation / OverlaySource inputs (fusion_set_node_input)."""
+
+        return fusion_surface_tracker_track(
+            node_name, direction=direction, start_frame=start_frame, confirm=confirm,
+            replace=replace, wait=wait, timeout_s=timeout_s,
         )
 
     if resolve_installed():

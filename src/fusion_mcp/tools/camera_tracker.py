@@ -22,7 +22,9 @@ Live behaviour these tools rely on (Fusion Studio 21.2; FUSION_API_NOTES.md,
 
 from __future__ import annotations
 
+import tempfile
 import time
+from pathlib import Path
 from typing import Any
 
 from fusion_mcp.camera_solve import MIN_SOLVE_TRACKS, solve_summary, tool_entry, track_summary
@@ -636,10 +638,7 @@ def fusion_surface_tracker_create(
     quality_now = plain_value(safe_call(tool, "GetInput", "TrackingQuality"))
     if quality is not None and quality_now != SURFACE_QUALITY[quality]:
         errors.append(f"TrackingQuality reads back {quality_now!r}, asked for {SURFACE_QUALITY[quality]!r}.")
-    warnings = [
-        "Tracking a Surface Tracker is UI-only on Fusion 21.2: its track buttons return True from a "
-        "script and track nothing. Select the node and press Track Forward in Fusion's Inspector."
-    ]
+    warnings = []
     if image is None:
         warnings.append("No source_node: connect footage to Input before tracking.")
     return {
@@ -652,8 +651,160 @@ def fusion_surface_tracker_create(
         "overlay_node": overlay_node,
         "boundary": stored,
         "quality": next((key for key, value in SURFACE_QUALITY.items() if value == quality_now), quality_now),
-        "tracking_from_script": False,
+        "tracking_from_script": True,
+        "next_step": f"fusion_surface_tracker_track('{final_name}', confirm=true)",
         "warnings": warnings,
         "errors": errors,
         "summary": f"Created {final_name} with a {len(stored)}-point boundary" + (f" on {source_node}" if source_node else "") + ".",
     }
+
+
+SURFACE_DIRECTIONS = {"forward": "TrackForward", "reverse": "TrackReverse", "bidirectional": "TrackBidirectional"}
+STAGE_BOUNDS, STAGE_MESH, STAGE_TRACK = 0.0, 1.0, 2.0
+MESH_TIMEOUT_S = 15.0
+
+
+def _tracked_range(tool: Any) -> tuple[float, float] | None:
+    """``TrackedRange`` as (first, last) frame, or None before a mesh exists (it reads -1, -1)."""
+
+    value = plain_value(safe_call(tool, "GetInput", "TrackedRange"))
+    if not isinstance(value, dict):
+        return None
+    first, last = _number(value.get(1, value.get("1"))), _number(value.get(2, value.get("2")))
+    if first is None or last is None or (first < 0 and last < 0):
+        return None
+    return first, last
+
+
+def _wait_for_range(tool: Any, done: Any, timeout_s: float) -> tuple[float, float] | None:
+    deadline = time.time() + timeout_s
+    current = _tracked_range(tool)
+    while not done(current) and time.time() < deadline:
+        time.sleep(0.25)
+        current = _tracked_range(tool)
+    return current
+
+
+def _set_stage(comp: Any, tool: Any, stage: float) -> None:
+    with composition_edit_scope(comp, "Surface Tracker stage"):
+        if safe_call(tool, "SetInput", "ProcessStage", stage) is False:
+            raise RuntimeError(f"Fusion returned false from SetInput('ProcessStage', {stage}).")
+
+
+def fusion_surface_tracker_track(
+    node_name: str,
+    direction: str = "forward",
+    start_frame: float | None = None,
+    confirm: bool = False,
+    replace: bool = False,
+    wait: bool = True,
+    timeout_s: float = 600.0,
+) -> dict[str, Any]:
+    """Track a Surface Tracker over the render range (forward from the start, reverse from the
+    end, or bidirectional from start_frame). Prepares the tool the way the Inspector does: views
+    it, builds the mesh at the start frame (Mesh stage), switches to the Track stage, then presses
+    the track button as a job. confirm=true is required. A tool that already holds tracking data
+    is re-tracked only with replace=true; its settings are saved to a backup .setting first and the
+    mesh is regenerated."""
+
+    operation = "fusion_surface_tracker_track"
+    comp, error = _active_comp(operation)
+    if error:
+        return error
+    assert comp is not None
+    tool, error = _typed(operation, comp, node_name, SURFACE_TRACKER, "Surface Tracker")
+    if error:
+        return error
+    if _connected_name(tool, "Input") is None:
+        return _bad(operation, "NO_INPUT_IMAGE", f"{node_name} has no image on Input.", "Connect footage first.",
+                    "A Surface Tracker with no image has nothing to track.")
+    if direction not in SURFACE_DIRECTIONS:
+        return _bad(operation, "INVALID_DIRECTION", f"Unknown direction {direction!r}.", f"Use one of {sorted(SURFACE_DIRECTIONS)}.")
+    if not _saved_boundary(tool):
+        return _bad(operation, "NO_BOUNDARY", f"{node_name} has no boundary.",
+                    "Create it with fusion_surface_tracker_create(boundary=[...]).", "The tracker meshes the area inside its boundary.")
+    attrs = attrs_for(comp) or {}
+    range_start = _number(attrs.get("COMPN_RenderStart")) or 0.0
+    range_end = _number(attrs.get("COMPN_RenderEnd"))
+    range_end = range_start if range_end is None else range_end
+    start = _number(start_frame) if start_frame is not None else (range_end if direction == "reverse" else range_start)
+    if start is None or not range_start <= start <= range_end:
+        return _bad(operation, "INVALID_FRAME", f"start_frame {start_frame!r} is outside the render range {range_start:g}-{range_end:g}.",
+                    "Pass a frame inside the render range, or omit start_frame.")
+    if confirm is not True:
+        return failure(
+            operation=operation,
+            error_code="CONFIRMATION_REQUIRED",
+            error_message=f"Tracking {node_name} {direction} renders every frame of the range; pass confirm=true.",
+            likely_cause="Tracking is long-running and changes the tool's mesh and track data.",
+            suggested_fix="Retry with confirm=true.",
+        )
+    existing = _tracked_range(tool)
+    has_track = existing is not None and existing[1] > existing[0]
+    if has_track and replace is not True:
+        return failure(
+            operation=operation,
+            error_code="TRACK_DATA_EXISTS",
+            error_message=f"{node_name} already holds tracking data for frames {existing[0]:g}-{existing[1]:g}.",
+            likely_cause="Re-tracking regenerates the mesh and discards the existing track.",
+            suggested_fix="Pass replace=true to re-track (the old settings are saved to a backup .setting first).",
+        ) | {"tracked_range": list(existing)}
+
+    prepared: dict[str, Any] = {"start_frame": start, "replaced_range": list(existing) if has_track else None}
+    try:
+        if has_track:
+            backup = Path(tempfile.gettempdir()) / "fusion_mcp_backups" / f"{node_name}_{time.strftime('%Y%m%d_%H%M%S')}.setting"
+            backup.parent.mkdir(parents=True, exist_ok=True)
+            if not safe_call(tool, "SaveSettings", str(backup)) or not backup.is_file():
+                return _bad(operation, "BACKUP_FAILED", f"Could not save {node_name}'s settings to {backup}.",
+                            "Check the temp folder is writable, then retry.")
+            prepared["backup_path"] = str(backup)
+        comp.CurrentTime = start
+        comp.SetActiveTool(tool)
+        frame = getattr(comp, "CurrentFrame", None)
+        if frame is None or safe_call(frame, "ViewOn", tool, 1) is False:
+            raise RuntimeError("No viewer to view the Surface Tracker in; it only meshes and tracks while viewed.")
+        time.sleep(0.5)
+        _set_stage(comp, tool, STAGE_MESH)
+        if has_track:
+            safe_call(tool, "SetInput", "RegenerateMesh", 1, start)
+        mesh = _wait_for_range(tool, lambda r: r is not None and r[0] == r[1] == start, MESH_TIMEOUT_S)
+        if mesh is None or mesh[0] != start:
+            return failure(
+                operation=operation,
+                error_code="MESH_NOT_BUILT",
+                error_message=f"{node_name} built no mesh at frame {start:g} within {MESH_TIMEOUT_S:g} s (TrackedRange {mesh}).",
+                likely_cause="The boundary covers too little texture, lies outside the image, or no viewer is open.",
+                suggested_fix="Check the boundary and the input image, keep a viewer open, then retry.",
+                partial_changes=[{"node": node_name, "ProcessStage": "Mesh"}],
+            ) | {"prepared": prepared}
+        _set_stage(comp, tool, STAGE_TRACK)
+    except Exception as exc:  # noqa: BLE001 - Fusion bridge can raise opaque errors
+        return failure(
+            operation=operation,
+            error_code="PREPARE_FAILED",
+            error_message=f"{type(exc).__name__}: {exc}",
+            likely_cause="Fusion refused to view the tool or change its stage.",
+            suggested_fix="Open a viewer in Fusion and retry.",
+        ) | {"prepared": prepared}
+
+    response = dict(fusion_press_button(
+        node_name, SURFACE_DIRECTIONS[direction], at_time=start, confirm=True, wait=wait, timeout_s=timeout_s
+    ))
+    response["operation"] = operation
+    response["direction"] = direction
+    response["prepared"] = prepared
+    if response.get("job", {}).get("state") == "finished":
+        want = (range_start, range_end) if direction == "bidirectional" or start in (range_start, range_end) else None
+        done = (lambda r: r is not None and (r[0], r[1]) == want) if want else (lambda r: r is not None and r[1] > r[0])
+        tracked = _wait_for_range(tool, done, 5.0)
+        response["tracked_range"] = list(tracked) if tracked else None
+        covered = tracked is not None and tracked[0] <= range_start and tracked[1] >= range_end
+        response["covers_render_range"] = covered
+        if not covered:
+            response.setdefault("warnings", []).append(
+                f"Tracked frames {tracked} do not cover the render range {range_start:g}-{range_end:g}; "
+                "the track may have stopped where the surface left the frame or lost detail."
+            )
+        response["summary"] = f"Tracked {node_name} {direction}: frames {tracked[0]:g}-{tracked[1]:g}." if tracked else f"{node_name} reports no tracked frames."
+    return response

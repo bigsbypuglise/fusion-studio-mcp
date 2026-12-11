@@ -98,9 +98,15 @@ BUTTON_ALLOW_LIST: dict[str, dict[str, tuple[str, bool]]] = {
         "ClearAll": (DESTRUCTIVE, False),
         "CacheClear": (DESTRUCTIVE, False),
     },
-    # Surface Tracker track buttons are left out: pressed from a script on 21.2 they
-    # return True and track nothing (TrackedRange stays 0..0); tracking is UI-only.
+    # Surface Tracker track buttons track only when the tool is viewed, its mesh is built and
+    # ProcessStage is Track (_preflight checks); fusion_surface_tracker_track prepares all three.
     "SurfaceTracker": {
+        "TrackForward": (TRACK, True),
+        "TrackReverse": (TRACK, True),
+        "TrackBidirectional": (TRACK, False),
+        "TrackForwardFromCurrentTime": (TRACK, False),
+        "TrackReverseFromCurrentTime": (TRACK, False),
+        "StopTracking": (STOP, False),
         "SeekToTrackStart": (QUICK, False),
         "SeekToTrackEnd": (QUICK, False),
         "RemoveTrackingDataBeforeThisFrame": (DESTRUCTIVE, False),
@@ -246,6 +252,19 @@ def _preflight(tool: Any, tool_type: str, button_id: str) -> dict[str, Any] | No
                     "Solve with no tracks opened a modal dialog that froze the scripting bridge on 21.2."
                 ),
                 "suggested_fix": "Run AutoTrack first (fusion_camera_tracker_auto_track), or pass allow_risky=true.",
+            }
+    if tool_type == "SurfaceTracker" and button_id.startswith("Track"):
+        stage = safe_call(tool, "GetInput", "ProcessStage")
+        ranged = safe_call(tool, "GetInput", "TrackedRange")
+        no_mesh = isinstance(ranged, dict) and ranged.get(1) == -1 and ranged.get(2) == -1
+        if stage != 2 or no_mesh:
+            return {
+                "error_code": "SURFACE_TRACKER_NOT_READY",
+                "error_message": (
+                    "Surface Tracker track buttons track nothing unless the mesh is built and ProcessStage is Track "
+                    f"(ProcessStage {stage!r}, TrackedRange {ranged!r})."
+                ),
+                "suggested_fix": "Use fusion_surface_tracker_track, which builds the mesh and sets the stage first.",
             }
     if tool_type == "Tracker" and button_id.startswith("Track"):
         intelli = []

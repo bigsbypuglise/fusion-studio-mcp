@@ -124,7 +124,8 @@ def test_job_stays_running_while_the_press_has_not_returned() -> None:
 
 def test_allow_list_phase4() -> None:
     surface = buttons.BUTTON_ALLOW_LIST["SurfaceTracker"]
-    assert not any(button.startswith("Track") for button in surface)  # no-ops from scripts on 21.2
+    assert surface["TrackForward"] == (buttons.TRACK, True) and surface["TrackReverse"] == (buttons.TRACK, True)
+    assert surface["StopTracking"][0] == buttons.STOP
     camera = buttons.BUTTON_ALLOW_LIST["Dimension.CameraTracker"]
     assert camera["AutoTrack"] == (buttons.TRACK, True) and camera["DoSolve"] == (buttons.TRACK, True)
     assert camera["RunExporter"] == (buttons.QUICK, True)
@@ -286,9 +287,137 @@ def test_surface_tracker_create_pastes_a_flat_boundary(monkeypatch) -> None:
     inputs = comp.pasted[0]["Tools"]["ST"]["Inputs"]
     assert inputs["BoundaryCustom"]["Value"]["BoundaryPoints"][1] == {1: 0.3, 2: 0.3, 3: 0.7, 4: 0.3, 5: 0.7, 6: 0.7}
     assert response["boundary"] == [[0.3, 0.3], [0.7, 0.3], [0.7, 0.7]]
-    assert response["quality"] == "better" and response["tracking_from_script"] is False
-    assert "UI-only" in response["warnings"][0]
+    assert response["quality"] == "better" and response["tracking_from_script"] is True
+    assert response["next_step"].startswith("fusion_surface_tracker_track('ST'")
     assert camera_tracker.fusion_surface_tracker_create("Background1", boundary=boundary, quality="best")["error_code"] == "INVALID_QUALITY"
+
+
+class FakeSurface:
+    """A Surface Tracker as probed live: entering the Mesh stage while viewed builds a mesh at the
+    current time (TrackedRange start..start); RegenerateMesh resets a track to the same."""
+
+    def __init__(self, comp: "FakeSurfaceComp", tracked: tuple[float, float] | None = None, builds_mesh: bool = True) -> None:
+        self.comp, self.builds_mesh, self.calls = comp, builds_mesh, []
+        self.values: dict[str, Any] = {"ProcessStage": 0.0,
+                                       "TrackedRange": {1: tracked[0], 2: tracked[1], 3: 0.0} if tracked else {1: -1.0, 2: -1.0, 3: 0.0}}
+
+    def GetInput(self, key: str, *args: Any) -> Any:  # noqa: N802
+        return self.values.get(key)
+
+    def SetInput(self, key: str, value: Any, *args: Any) -> bool:  # noqa: N802
+        self.calls.append((key, value))
+        t = self.comp.CurrentTime
+        if key == "ProcessStage" and value == 1.0 and self.builds_mesh and self.values["TrackedRange"][1] == -1.0:
+            self.values["TrackedRange"] = {1: t, 2: t, 3: 0.0}
+        if key == "RegenerateMesh":
+            self.values["TrackedRange"] = {1: t, 2: t, 3: 0.0}
+        self.values[key] = value
+        return True
+
+    def SaveSettings(self, path: str | None = None) -> Any:  # noqa: N802
+        if path:
+            open(path, "w", encoding="utf-8").write("{}")
+            return True
+        return {"Tools": {}}
+
+
+class FakeSurfaceComp:
+    def __init__(self) -> None:
+        self.CurrentTime = 0.0
+        self.CurrentFrame = self
+        self.locks = 0
+
+    def SetActiveTool(self, tool: Any) -> None:  # noqa: N802
+        pass
+
+    def ViewOn(self, tool: Any, view: int) -> bool:  # noqa: N802
+        return True
+
+    def Lock(self) -> None:  # noqa: N802
+        self.locks += 1
+
+    def Unlock(self) -> None:  # noqa: N802
+        pass
+
+    def StartUndo(self, label: str) -> None:  # noqa: N802
+        pass
+
+    def EndUndo(self, keep: bool) -> None:  # noqa: N802
+        pass
+
+
+def _surface(monkeypatch, tracked=None, builds_mesh=True, boundary=True, connected=True):
+    comp = FakeSurfaceComp()
+    tool = FakeSurface(comp, tracked, builds_mesh)
+    pressed: list[tuple] = []
+
+    def press(node, button, at_time=None, confirm=False, wait=True, timeout_s=0.0):
+        pressed.append((button, at_time, tool.values["ProcessStage"]))
+        tool.values["TrackedRange"] = {1: 0.0, 2: 10.0, 3: 0.0}
+        return {"success": True, "operation": "fusion_press_button", "job": {"state": "finished"}}
+
+    monkeypatch.setattr(camera_tracker, "_active_comp", lambda operation: (comp, None))
+    monkeypatch.setattr(camera_tracker, "_typed", lambda *a: (tool, None))
+    monkeypatch.setattr(camera_tracker, "_connected_name", lambda t, i: "Plate" if connected else None)
+    monkeypatch.setattr(camera_tracker, "_saved_boundary", lambda t: [[0.4, 0.4], [0.6, 0.4], [0.6, 0.6]] if boundary else [])
+    monkeypatch.setattr(camera_tracker, "attrs_for", lambda c: {"COMPN_RenderStart": 0.0, "COMPN_RenderEnd": 10.0})
+    monkeypatch.setattr(camera_tracker, "fusion_press_button", press)
+    monkeypatch.setattr(camera_tracker.time, "sleep", lambda s: None)
+    monkeypatch.setattr(camera_tracker, "MESH_TIMEOUT_S", 0.05)
+    return comp, tool, pressed
+
+
+def test_surface_tracker_track_prepares_then_presses(monkeypatch) -> None:
+    comp, tool, pressed = _surface(monkeypatch)
+    assert camera_tracker.fusion_surface_tracker_track("ST")["error_code"] == "CONFIRMATION_REQUIRED"
+    assert tool.calls == []  # nothing changed before confirm
+    response = camera_tracker.fusion_surface_tracker_track("ST", confirm=True)
+    assert response["success"], response
+    assert [c for c in tool.calls if c[0] == "ProcessStage"] == [("ProcessStage", 1.0), ("ProcessStage", 2.0)]
+    assert pressed == [("TrackForward", 0.0, 2.0)]
+    assert response["tracked_range"] == [0.0, 10.0] and response["covers_render_range"] is True
+
+
+def test_surface_tracker_track_reverse_starts_at_the_end(monkeypatch) -> None:
+    comp, tool, pressed = _surface(monkeypatch)
+    response = camera_tracker.fusion_surface_tracker_track("ST", direction="reverse", confirm=True)
+    assert response["success"] and pressed[0][:2] == ("TrackReverse", 10.0)
+    assert response["prepared"]["start_frame"] == 10.0
+
+
+def test_surface_tracker_track_refusals(monkeypatch) -> None:
+    _surface(monkeypatch)
+    assert camera_tracker.fusion_surface_tracker_track("ST", direction="up", confirm=True)["error_code"] == "INVALID_DIRECTION"
+    assert camera_tracker.fusion_surface_tracker_track("ST", start_frame=50, confirm=True)["error_code"] == "INVALID_FRAME"
+    _surface(monkeypatch, connected=False)
+    assert camera_tracker.fusion_surface_tracker_track("ST", confirm=True)["error_code"] == "NO_INPUT_IMAGE"
+    _surface(monkeypatch, boundary=False)
+    assert camera_tracker.fusion_surface_tracker_track("ST", confirm=True)["error_code"] == "NO_BOUNDARY"
+    _, tool, pressed = _surface(monkeypatch, builds_mesh=False)
+    failed = camera_tracker.fusion_surface_tracker_track("ST", confirm=True)
+    assert failed["error_code"] == "MESH_NOT_BUILT" and pressed == []
+
+
+def test_surface_tracker_retrack_needs_replace_and_backs_up(monkeypatch) -> None:
+    _, tool, pressed = _surface(monkeypatch, tracked=(0.0, 10.0))
+    refused = camera_tracker.fusion_surface_tracker_track("ST", confirm=True)
+    assert refused["error_code"] == "TRACK_DATA_EXISTS" and refused["tracked_range"] == [0.0, 10.0]
+    assert pressed == [] and tool.calls == []
+    response = camera_tracker.fusion_surface_tracker_track("ST", confirm=True, replace=True)
+    assert response["success"] and ("RegenerateMesh", 1) in tool.calls
+    backup = response["prepared"]["backup_path"]
+    assert backup.endswith(".setting") and response["prepared"]["replaced_range"] == [0.0, 10.0]
+    import os
+    os.remove(backup)
+
+
+def test_press_button_preflight_refuses_unprepared_surface_tracker() -> None:
+    comp = FakeSurfaceComp()
+    tool = FakeSurface(comp)
+    risk = buttons._preflight(tool, "SurfaceTracker", "TrackForward")
+    assert risk["error_code"] == "SURFACE_TRACKER_NOT_READY"
+    tool.values.update({"ProcessStage": 2.0, "TrackedRange": {1: 0.0, 2: 0.0, 3: 0.0}})
+    assert buttons._preflight(tool, "SurfaceTracker", "TrackForward") is None
 
 
 # --------------------------------------------------------------------------- Magic Mask
