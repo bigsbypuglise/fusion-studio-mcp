@@ -303,6 +303,48 @@ corners within 2 px; imported tracks to the same thresholds. Last run:
 Last run, 2026-12-10, Windows 11, Fusion Studio 21.2: 4/4 tracker live tests, 19/19 live tests across
 all `tests/test_live_*.py` files, 106 unit tests passed; ruff clean.
 
+## Phase 4 Magic Mask, Camera Tracker, Surface Tracker (v0.4)
+
+Unit tests (no Fusion): `tests/test_phase4.py` covers the track-set and reconstruction readers,
+the solve preflight (refused below 8 usable tracks), the progress-dialog job wait, the allow-list,
+Magic Mask point and finesse validation, the pasted strokes table and direction mapping, Camera
+Tracker refusals, solve report, export flags and new-node report, the Surface Tracker's flat
+boundary, and 3D node / 3D link creation.
+
+Live tests (Windows, Fusion Studio 21.2 running). They are marked `studio_only` (registered in
+`pyproject.toml`), so `-m "not studio_only"` skips them on free Fusion:
+
+```powershell
+$env:RUN_FUSION_LIVE_TESTS = "1"
+.venv\Scripts\python.exe -m pytest -v -s -o faulthandler_timeout=600 tests\test_live_phase4.py
+```
+
+Pass criteria from the brief: Magic Mask matte IoU > 0.9 against the ground-truth alpha after one
+positive point and 10+ tracked frames; Camera Tracker average solve error < 1.0 px on a synthetic
+dolly and the camera path within tolerance. The scene is noise-textured planes at five depths, with
+a Camera3D trucking 3 units along X over 31 frames. The solve's scale is free, so the path is checked
+for straightness, even pacing and no rotation; the exported camera is checked by reprojection (a
+small sphere at a solved point, rendered through the exported Camera3D, must land on that point's 2D
+track). Last run:
+
+| Check | Result |
+|---|---|
+| Magic Mask forward, one positive + one negative point (frames 0/4/8/12) | IoU 0.9994 / 0.9995 / 0.9993 / 0.9993 |
+| Magic Mask reverse from frame 12 (frames 0/6) | IoU 0.9994 / 0.9994 |
+| Matte finesse erode, no re-track | coverage 0.0636 → 0.0404 |
+| One-frame steps from frame 6 | tracked range end 7, then 8; rendered 8..8 |
+| Camera Tracker auto track | 142 tracks, 93 usable (≥ 6 frames), median length 12 |
+| Camera Tracker solve | average solve error 0.031 px (locators median 0.027, max 0.076), converged |
+| Solved camera path | off-line 0.03%, pacing 0.04% of travel, max rotation 0.008° |
+| Export | Camera3D, PointCloud3D, ground plane, Merge3D, Renderer3D; a second export refused |
+| Reprojection through the exported camera (4 points × 3 frames) | max 0.039 px |
+| Surface Tracker create + boundary; track buttons from a script | boundary read back; tracking is a no-op (UI-only) |
+
+Last run, 2026-12-10, Windows 11, Fusion Studio 21.2: 3/3 Phase 4 live tests. Across all
+`tests/test_live_*.py` files 21/22 passed in one full run; the one failure was this file's
+Camera Tracker test (an over-strict check on the exported render, since fixed), and the Phase 4
+file then passed 3/3. 131 unit tests passed; ruff clean.
+
 ## Production Safety
 
 Do not run future write-operation tests on an important comp. Use a new disposable composition and save test outputs under `examples/` or `deliverables/test-renders/`.

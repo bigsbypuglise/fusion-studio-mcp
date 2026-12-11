@@ -25,11 +25,13 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+from fusion_mcp.camera_solve import MIN_SOLVE_TRACKS, tool_entry, usable_tracks
 from fusion_mcp.dialogs import (
     blocked_by_dialog_failure,
     check_dialogs,
     dialog_contents,
     fusion_modal_state,
+    is_progress,
     is_informational,
 )
 from fusion_mcp.errors import failure
@@ -84,7 +86,8 @@ BUTTON_ALLOW_LIST: dict[str, dict[str, tuple[str, bool]]] = {
         "Delete": (DESTRUCTIVE, False),
     },
     "MagicMask": {
-        **{button: (TRACK, button == "TrackForward") for button in _TRACK_POINT},
+        # All five verified live on 21.2 (forward/reverse IoU >= 0.999; from-current steps one frame).
+        **{button: (TRACK, True) for button in _TRACK_POINT},
         "StopTracking": (STOP, False),
         "GoToStart": (QUICK, False),
         "GoToRefTime": (QUICK, False),
@@ -95,9 +98,9 @@ BUTTON_ALLOW_LIST: dict[str, dict[str, tuple[str, bool]]] = {
         "ClearAll": (DESTRUCTIVE, False),
         "CacheClear": (DESTRUCTIVE, False),
     },
+    # Surface Tracker track buttons are left out: pressed from a script on 21.2 they
+    # return True and track nothing (TrackedRange stays 0..0); tracking is UI-only.
     "SurfaceTracker": {
-        **{button: (TRACK, False) for button in _TRACK_POINT},
-        "StopTracking": (STOP, False),
         "SeekToTrackStart": (QUICK, False),
         "SeekToTrackEnd": (QUICK, False),
         "RemoveTrackingDataBeforeThisFrame": (DESTRUCTIVE, False),
@@ -105,9 +108,10 @@ BUTTON_ALLOW_LIST: dict[str, dict[str, tuple[str, bool]]] = {
         "RemoveTrackingDataAfterThisFrame": (DESTRUCTIVE, False),
     },
     "Dimension.CameraTracker": {
-        "AutoTrack": (TRACK, False),
+        "AutoTrack": (TRACK, True),
         "TrackSelected": (TRACK, False),
-        "DoSolve": (TRACK, False),
+        "DoSolve": (TRACK, True),
+        "RunExporter": (QUICK, True),
         "RefineSolve": (TRACK, False),
         "DeleteAllTracks": (DESTRUCTIVE, False),
         "DeleteSolve": (DESTRUCTIVE, False),
@@ -228,6 +232,20 @@ def _preflight(tool: Any, tool_type: str, button_id: str) -> dict[str, Any] | No
                 "error_code": "RISKY_TRACKER_TYPE",
                 "error_message": "Planar Tracker TrackerType 'Hybrid' opened a modal dialog when tracked from a script.",
                 "suggested_fix": "Set TrackerType to 'Point' first, or pass allow_risky=true and watch Fusion for a dialog.",
+            }
+    if tool_type == "Dimension.CameraTracker" and button_id in {"DoSolve", "RefineSolve"}:
+        name = attrs_for(tool).get("TOOLS_Name") or ""
+        entry = tool_entry(safe_call(tool, "SaveSettings"), name)
+        min_length = int(safe_call(tool, "GetInput", "TrackFiltering.MinimumTrackLength") or 6)
+        usable = usable_tracks(entry.get("TrackSet"), min_length)
+        if usable < MIN_SOLVE_TRACKS:
+            return {
+                "error_code": "NOT_ENOUGH_TRACKS",
+                "error_message": (
+                    f"{name} has {usable} track(s) at least {min_length} frames long; a solve needs {MIN_SOLVE_TRACKS}+. "
+                    "Solve with no tracks opened a modal dialog that froze the scripting bridge on 21.2."
+                ),
+                "suggested_fix": "Run AutoTrack first (fusion_camera_tracker_auto_track), or pass allow_risky=true.",
             }
     if tool_type == "Tracker" and button_id.startswith("Track"):
         intelli = []
@@ -446,6 +464,8 @@ def _refresh(job: Job, comp: Any) -> None:
         return
     if safe_call(comp, "GetAttrs", "COMPB_Rendering"):
         return
+    if job.press_thread.is_alive():
+        return  # the press itself has not returned yet (e.g. a solve still running)
     job.finished_at = time.time()
     if job.console_start is not None:
         # Judge only lines this job wrote: an earlier run's "ERROR: Render failed" can
@@ -475,6 +495,14 @@ def fusion_get_job_status(job_id: str, wait: bool = False, timeout_s: float = 12
     warnings: list[str] = []
     while True:
         state = fusion_modal_state()
+        if state.get("modal_open") and is_progress(state):
+            # A self-closing progress window (Camera Tracker "Solving frames"): still working.
+            if job.state == "blocked_by_dialog":
+                job.state = "running"
+            if time.time() >= deadline:
+                break
+            time.sleep(0.5)
+            continue
         if state.get("modal_open"):
             contents = dialog_contents()
             if not is_informational(contents):

@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.4.0 - 2026-12-10
+
+### Phase 4: Magic Mask, Camera Tracker, Surface Tracker
+
+New MCP tools (10, 93 in total). All three are Fusion Studio tools, and their live tests are marked
+`studio_only` (a registered pytest marker):
+
+- `fusion_magic_mask_create`: a Magic Mask from points `[{x, y, positive}]` (one stroke each,
+  pasted onto a strokes spline at the reference frame), `faster` / `better` quality, and optional
+  matte finesse. Rolls back on failure.
+- `fusion_magic_mask_track` (forward, reverse, forward then reverse, one frame either way; a job
+  with `confirm=true`), `fusion_magic_mask_status` (strokes, tracked frame range, finesse) and
+  `fusion_magic_mask_set_finesse` (no re-track needed).
+- `fusion_camera_tracker_create` (focal length, film gate, aperture, track mask),
+  `fusion_camera_tracker_auto_track`, `fusion_camera_tracker_solve`,
+  `fusion_camera_tracker_get_solve_report` (tracks, average solve error in px, locators, focal
+  length, lens, solved camera path) and `fusion_camera_tracker_export_scene` (Fusion's Export
+  button: animated Camera3D, PointCloud3D, ground plane, LensDistort, Merge3D, Renderer3D).
+- `fusion_surface_tracker_create`: a Surface Tracker with its boundary polygon. Its tracking is
+  UI-only on Fusion 21.2 (the track buttons do nothing from a script), so they are off the
+  allow-list.
+
+Measured on the live tests: Magic Mask matte IoU 0.9993-0.9995 against the true alpha on every
+checked frame, forward and reverse, from one positive point; one-frame steps advance exactly one
+frame. Camera Tracker on a synthetic dolly: 142 auto tracks, average solve error 0.031 px, the
+solved path straight and evenly paced to 0.04% with under 0.01° of rotation, and solved points
+reprojected through the exported camera within 0.04 px of their 2D tracks.
+
+Changes and fixes:
+
+- Jobs wait through Fusion's self-closing "Solving frames" progress window instead of reporting
+  `BLOCKED_BY_DIALOG`, and a job is not finished while its button press has not returned.
+- Camera Tracker `DoSolve` is refused below 8 usable tracks (`NOT_ENOUGH_TRACKS`), also through
+  `fusion_press_button`: a solve with no tracks opened a modal dialog that froze the bridge.
+  `AutoTrack` and `DoSolve` are now marked live-verified; `RunExporter` is allow-listed.
+- Scene export waits for all exported nodes (the press returns before they all exist) and
+  disconnects the camera's image plane when `image_plane=false` (Fusion wires it regardless).
+- Magic Mask track results include `rendered_range` (from Fusion's console), because Fusion does
+  not save the start of the tracked range after a reverse track.
+- All five Magic Mask track buttons are marked live-verified.
+- `fusion_create_node` creates the 3D nodes (Shape3D, ImagePlane3D, Cube3D, PointCloud3D,
+  Text3D, Merge3D, Camera3D, Renderer3D, Transform3D, ...). `fusion_connect_nodes` edits 3D scene
+  links and connects an image to a 3D material input (Fusion uses it as the texture).
+
 ## 0.3.0 - 2026-12-10
 
 ### Phase 3: Tracker and Planar Tracker

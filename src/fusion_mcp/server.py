@@ -85,6 +85,20 @@ from .tools.masks import (
     fusion_set_mask_properties,
 )
 from .tools.preview import fusion_render_preview_frame
+from .tools.camera_tracker import (
+    fusion_camera_tracker_auto_track,
+    fusion_camera_tracker_create,
+    fusion_camera_tracker_export_scene,
+    fusion_camera_tracker_get_solve_report,
+    fusion_camera_tracker_solve,
+    fusion_surface_tracker_create,
+)
+from .tools.magic_mask import (
+    fusion_magic_mask_create,
+    fusion_magic_mask_set_finesse,
+    fusion_magic_mask_status,
+    fusion_magic_mask_track,
+)
 from .tools.trackers import (
     fusion_planar_tracker_create,
     fusion_planar_tracker_create_planar_transform,
@@ -998,6 +1012,141 @@ def build_server():
         homographies; replace=true overwrites existing data."""
 
         return fusion_planar_tracker_set_track_data(node_name, frames, reference_frame=reference_frame, replace=replace)
+
+    # ------------------------------------------------------------------ v0.4 Phase 4
+
+    @server.tool()
+    def fusion_magic_mask_create_tool(
+        source_node: str | None = None,
+        points: list | None = None,
+        name: str | None = None,
+        quality: str = "better",
+        reference_frame: float | None = None,
+        matte_finesse: dict | None = None,
+        x: float | None = None,
+        y: float | None = None,
+    ) -> dict:
+        """Create a Magic Mask on source_node with stroke points [{x, y, positive}] (0..1,
+        origin bottom-left) at reference_frame; quality faster|better; matte_finesse keys
+        refine_range, blur, passes, erode_dilate, gamma, low, high, restore_fringe, invert,
+        post_multiply. Then track it with fusion_magic_mask_track."""
+
+        return fusion_magic_mask_create(
+            source_node, points=points, name=name, quality=quality, reference_frame=reference_frame,
+            matte_finesse=matte_finesse, x=x, y=y,
+        )
+
+    @server.tool()
+    def fusion_magic_mask_track_tool(
+        node_name: str,
+        direction: str = "forward",
+        start_frame: float | None = None,
+        confirm: bool = False,
+        wait: bool = True,
+        timeout_s: float = 300.0,
+    ) -> dict:
+        """Track a Magic Mask as a job: forward | reverse | forward_then_reverse (from the
+        reference frame) or one_frame_fwd | one_frame_back (from the current frame).
+        Replaces the tracked matte, so confirm=true."""
+
+        return fusion_magic_mask_track(
+            node_name, direction=direction, start_frame=start_frame, confirm=confirm, wait=wait, timeout_s=timeout_s
+        )
+
+    @server.tool()
+    def fusion_magic_mask_status_tool(node_name: str) -> dict:
+        """Read a Magic Mask's quality, reference frame, strokes, matte finesse and the frame
+        range tracked so far."""
+
+        return fusion_magic_mask_status(node_name)
+
+    @server.tool()
+    def fusion_magic_mask_set_finesse_tool(node_name: str, matte_finesse: dict, replace: bool = False) -> dict:
+        """Set Magic Mask matte-finesse values (blur, erode_dilate, gamma, low, high, ...);
+        animated inputs need replace=true. No re-track is needed."""
+
+        return fusion_magic_mask_set_finesse(node_name, matte_finesse, replace=replace)
+
+    @server.tool()
+    def fusion_camera_tracker_create_tool(
+        source_node: str | None = None,
+        name: str | None = None,
+        focal_length_mm: float | None = None,
+        film_gate: str | None = None,
+        aperture_w_in: float | None = None,
+        aperture_h_in: float | None = None,
+        refine_focal_length: bool | None = None,
+        mask_node: str | None = None,
+        track_channel: str | None = None,
+        detection_threshold: float | None = None,
+        min_feature_separation: float | None = None,
+        x: float | None = None,
+        y: float | None = None,
+    ) -> dict:
+        """Create a Camera Tracker on source_node with camera focal length (mm), film gate id,
+        aperture (inches) and an optional mask_node on TrackMask. Next: _auto_track, _solve."""
+
+        return fusion_camera_tracker_create(
+            source_node, name=name, focal_length_mm=focal_length_mm, film_gate=film_gate,
+            aperture_w_in=aperture_w_in, aperture_h_in=aperture_h_in, refine_focal_length=refine_focal_length,
+            mask_node=mask_node, track_channel=track_channel, detection_threshold=detection_threshold,
+            min_feature_separation=min_feature_separation, x=x, y=y,
+        )
+
+    @server.tool()
+    def fusion_camera_tracker_auto_track_tool(
+        node_name: str, confirm: bool = False, wait: bool = True, timeout_s: float = 600.0
+    ) -> dict:
+        """Run Camera Tracker Auto Track as a job (confirm=true); returns track counts."""
+
+        return fusion_camera_tracker_auto_track(node_name, confirm=confirm, wait=wait, timeout_s=timeout_s)
+
+    @server.tool()
+    def fusion_camera_tracker_solve_tool(
+        node_name: str, confirm: bool = False, wait: bool = True, timeout_s: float = 600.0, allow_risky: bool = False
+    ) -> dict:
+        """Solve the camera from the tracks as a job (confirm=true); refused with fewer than
+        8 usable tracks. Returns average solve error (px), locators and focal length."""
+
+        return fusion_camera_tracker_solve(node_name, confirm=confirm, wait=wait, timeout_s=timeout_s, allow_risky=allow_risky)
+
+    @server.tool()
+    def fusion_camera_tracker_get_solve_report_tool(node_name: str, sample_every: float | None = None) -> dict:
+        """Report a Camera Tracker's tracks and solve (average solve error px, converged,
+        locators, focal length, lens); sample_every adds the solved camera path."""
+
+        return fusion_camera_tracker_get_solve_report(node_name, sample_every=sample_every)
+
+    @server.tool()
+    def fusion_camera_tracker_export_scene_tool(
+        node_name: str, include: dict | None = None, new_export: bool = False
+    ) -> dict:
+        """Export the solved scene (Fusion's Export button): Camera3D, PointCloud3D, ground
+        plane, LensDistort, Merge3D, Renderer3D. include keys camera, image_plane, point_cloud,
+        ground_plane, renderer, lens_distort. A second export needs new_export=true."""
+
+        return fusion_camera_tracker_export_scene(node_name, include=include, new_export=new_export)
+
+    @server.tool()
+    def fusion_surface_tracker_create_tool(
+        source_node: str | None = None,
+        boundary: list | None = None,
+        name: str | None = None,
+        overlay_node: str | None = None,
+        quality: str | None = None,
+        motion_range: float | None = None,
+        mesh_rigidity: float | None = None,
+        point_limit: float | None = None,
+        x: float | None = None,
+        y: float | None = None,
+    ) -> dict:
+        """Create a Surface Tracker with a boundary polygon [{x, y}] (0..1) and optional
+        overlay. Tracking it is UI-only on Fusion 21.2 (press Track Forward in Fusion)."""
+
+        return fusion_surface_tracker_create(
+            source_node, boundary=boundary, name=name, overlay_node=overlay_node, quality=quality,
+            motion_range=motion_range, mesh_rigidity=mesh_rigidity, point_limit=point_limit, x=x, y=y,
+        )
 
     return server
 

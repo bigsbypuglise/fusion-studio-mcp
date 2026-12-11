@@ -45,10 +45,12 @@ CAPABILITIES: dict[str, dict[str, str]] = {
     "planar_modes": {"status": "scriptable", "route": "Track / Steady / CornerPin; Stabilize needs ComputeStabilization (not offered)"},
     "planar_track_data": {"status": "settings-only", "route": "fusion_planar_tracker_get/set_track_data: Track spline Matrix keys (ToRef, column-major)"},
     "create_planar_transform_button": {"status": "not-scriptable", "route": "returns True, creates nothing; fusion_planar_tracker_create_planar_transform builds it"},
-    "magic_mask_strokes": {"status": "settings-only", "route": "fusion_paste_settings with MagicMaskStrokes keys; UseLegacyMagicMask=0"},
-    "magic_mask_tracking": {"status": "scriptable-with-recipe", "route": "fusion_press_button TrackForward (IoU >= 0.9998 on synthetic clip)"},
-    "camera_tracker": {"status": "unverified", "route": "AutoTrack/DoSolve untested on real footage; DoSolve with no tracks opens a modal"},
-    "surface_tracker": {"status": "unverified", "route": "instantiates; tracking not yet run"},
+    "magic_mask_strokes": {"status": "scriptable", "route": "fusion_magic_mask_create (pasted MagicMaskStrokes spline; positive/negative points)"},
+    "magic_mask_tracking": {"status": "scriptable", "route": "fusion_magic_mask_track forward/reverse (IoU >= 0.999 vs ground truth); fusion_magic_mask_status"},
+    "magic_mask_finesse": {"status": "scriptable", "route": "fusion_magic_mask_set_finesse; applies to tracked frames without a re-track"},
+    "camera_tracker": {"status": "scriptable", "route": "fusion_camera_tracker_create/_auto_track/_solve/_get_solve_report (synthetic dolly; solve refused below 8 tracks)"},
+    "camera_tracker_export": {"status": "scriptable", "route": "fusion_camera_tracker_export_scene (RunExporter); UpdatePreviousExport not offered"},
+    "surface_tracker": {"status": "ui-only-tracking", "route": "fusion_surface_tracker_create sets a boundary; track buttons are no-ops from scripts on 21.2"},
     "modal_dialog_detection": {"status": "windows-only", "route": "main window disabled while a modal is open"},
 }
 
@@ -242,7 +244,7 @@ def fusion_probe_capabilities() -> dict[str, Any]:
         "library_path": find_fusion_library_path(),
         "modal_dialog_detection": modal,
         "capabilities": CAPABILITIES,
-        "capability_source": "Phase 0-3 probes on Fusion Studio 21.2 (Windows); see FUSION_API_NOTES.md",
+        "capability_source": "Phase 0-4 probes on Fusion Studio 21.2 (Windows); see FUSION_API_NOTES.md",
         "warnings": [],
         "errors": [],
     }
