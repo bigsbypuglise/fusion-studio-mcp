@@ -551,8 +551,7 @@ def fusion_surface_tracker_create(
     y: float | None = None,
 ) -> dict[str, Any]:
     """Create a Surface Tracker on ``source_node`` with a ``boundary`` polygon (0..1 image
-    coordinates) and optional ``overlay_node``. Tracking it is UI-only on Fusion 21.2:
-    press Track Forward in Fusion's Inspector; the track buttons do nothing from scripts."""
+    coordinates) and optional ``overlay_node``. Track it next with fusion_surface_tracker_track."""
 
     operation = "fusion_surface_tracker_create"
     comp, error = _active_comp(operation)

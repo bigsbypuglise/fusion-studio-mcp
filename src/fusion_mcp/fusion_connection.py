@@ -235,8 +235,30 @@ def input_link_summary(input_link: Any) -> dict[str, Any] | None:
     }
 
 
-def input_value_for(tool: Any, input_id: str | None, current_time: Any) -> Any:
+def input_expression(tool: Any, input_id: str | None, input_link: Any = None) -> str | None:
+    """The input's expression text, or None when it has none."""
+
+    link = input_link if input_link is not None else (safe_getattr(tool, input_id) if input_id else None)
+    if link is None:
+        return None
+    try:
+        expression = safe_call(link, "GetExpression")
+    except Exception:  # noqa: BLE001 - Fusion bridge objects can raise
+        return None
+    return expression if isinstance(expression, str) and expression else None
+
+
+def input_value_for(tool: Any, input_id: str | None, current_time: Any, input_link: Any = None) -> Any:
+    """Read an input's value at ``current_time``.
+
+    Inputs driven by an expression are not evaluated: live 21.2, after a comp edit,
+    reading a mask Center whose expression follows a Tracker's UnsteadyPosition
+    froze Fusion. Callers report the expression text (``input_expression``) instead.
+    """
+
     if not input_id:
+        return None
+    if input_expression(tool, input_id, input_link):
         return None
     value = safe_call(tool, "GetInput", input_id, current_time)
     if value is None:
@@ -249,9 +271,10 @@ def inspect_input(tool: Any, key: str, input_link: Any, current_time: Any) -> di
     input_id = attrs.get("INPS_ID") or key
     data_type = attrs.get("INPS_DataType")
     connected_output = safe_call(input_link, "GetConnectedOutput")
-    value = None if data_type == "Image" else input_value_for(tool, str(input_id), current_time)
+    expression = None if data_type == "Image" else input_expression(tool, str(input_id), input_link)
+    value = None if data_type == "Image" or expression else input_value_for(tool, str(input_id), current_time, input_link)
 
-    return {
+    entry = {
         "key": key,
         "id": input_id,
         "name": attrs.get("INPS_Name") or input_id,
@@ -260,6 +283,16 @@ def inspect_input(tool: Any, key: str, input_link: Any, current_time: Any) -> di
         "connected_output": output_link_summary(connected_output),
         "attrs": compact_attrs(attrs, ("INP",)),
     }
+    if expression:
+        entry["expression"] = expression  # value not evaluated (see input_value_for)
+    return entry
+
+
+def node_count(comp: Any) -> int:
+    """Number of tools in the comp, without reading any input."""
+
+    raw_tools = safe_call(comp, "GetToolList", False)
+    return len(raw_tools) if isinstance(raw_tools, dict) else 0
 
 
 def inspect_output(key: str, output_link: Any) -> dict[str, Any]:

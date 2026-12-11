@@ -556,6 +556,34 @@ Clip operations (Color/Edit page):
 Native MCP server: `ResolveMCP.exe --dump-tools` lists 19 tools (no Fusion-page tools); see
 `briefs/native_mcp_diff_2026-12-11.md`.
 
+## Confirmed Fusion 21.2 Behavior (v0.6 Phase 6, workflow macros): 2026-12-11
+
+The four `fusion_setup_*` macros add no new Fusion API; each step is an existing verified tool. What
+building them turned up:
+
+- **Reading an expression-driven input after a comp edit can freeze Fusion.** A mask whose `Center`
+  carries the keep-offset expression `Point(Trk.UnsteadyPosition.X + dx, ...)` (from
+  `fusion_attach_mask_to_track`), then any `AddTool` in an undo group, then reading that `Center` with
+  `GetInput` (as `list_nodes` did to count nodes in `fusion_create_node`): Fusion went Not Responding and
+  needed a restart, twice in a row. The same read on a fresh comp with no edit in between returned at once
+  (timed reads gave None). `GetExpression()` on the input stays safe. Since 0.6.0, an input with an
+  expression is reported by its expression text (`"expression"` in `fusion_get_node` input entries) and
+  its value is not evaluated, and node counts come from `GetToolList()` length without reading inputs.
+- **A match-moving point Tracker renders the frame under the playhead unprocessed** after a scripted
+  playhead move (a scripted track ends with the playhead on its last frame). Seen in preview renders and in
+  a real Saver render (frames 18 and 19 stabilised, frame 20 under the playhead raw; a second render the
+  same). Viewing the Tracker in a viewer at that frame fixed it, and moving the playhead broke it again.
+  Every other frame was right. The Phase 3 test missed it because its playhead had ended on the reference
+  frame, where stabilised and raw are the same image. Since 0.6.0, `fusion_tracker_set_operation` /
+  `fusion_tracker_stabilize_setup` in match_move park the playhead on the reference frame
+  (`playhead_frame` in the result, plus a warning). Not checked: whether a playhead moved by hand in the
+  UI does the same. The Planar Tracker (Steady, Corner Pin) did not show it.
+- Roto on a MatteControl: source on `Background`, the mask on `Garbage.Matte` with
+  `Garbage.MaskInverted = 1` (the mask keeps what is inside it) and `PostMultiplyImage = 1`. The output is
+  the plate cut out, its alpha the mask. Magic Mask's own output is already the image with the matte in alpha.
+- Tracking runs as a job that can outlive `timeout_s` (still `success=true`, `job.state == "running"`);
+  the macros treat that as a stopping point (`JOB_NOT_FINISHED`) rather than building on an unfinished track.
+
 ## Current Write API Limits
 
 - No render-triggering output reads are used.

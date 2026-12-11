@@ -25,7 +25,11 @@ One PR per phase; nothing merges to `main` without review.
   Resolve Fusion-page comp, stabilise, Smart Reframe, Fusion clips, frame export; `fusion_*` refuse to
   edit Resolve unasked. Native MCP diff in `briefs/`. Open: Color page Magic Mask needs strokes drawn in
   Resolve (analysis only, unverified with strokes); stabiliser settings are not scriptable.
-- Phase 6, workflow macros.
+- Phase 6, workflow macros: done (v0.6.0). `fusion_setup_roto` (Magic Mask, or a mask shape on a
+  MatteControl that can follow a Tracker), `fusion_setup_screen_replace` (planar track + corner pin),
+  `fusion_setup_stabilize` (Tracker match move or Planar steady), `fusion_setup_camera_track_scene`
+  (auto track, solve, export). Each checks everything before changing anything and stops at the first
+  failed step or unfinished job. Verified on synthetic plates only; real footage is the next test.
 
 ## v0.1
 

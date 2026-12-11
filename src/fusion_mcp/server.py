@@ -87,6 +87,12 @@ from .tools.masks import (
     fusion_set_mask_properties,
 )
 from .tools.preview import fusion_render_preview_frame
+from .tools.workflows import (
+    fusion_setup_camera_track_scene,
+    fusion_setup_roto,
+    fusion_setup_screen_replace,
+    fusion_setup_stabilize,
+)
 from .tools.camera_tracker import (
     fusion_camera_tracker_auto_track,
     fusion_camera_tracker_create,
@@ -1171,6 +1177,100 @@ def build_server():
         return fusion_surface_tracker_track(
             node_name, direction=direction, start_frame=start_frame, confirm=confirm,
             replace=replace, wait=wait, timeout_s=timeout_s,
+        )
+
+    @server.tool()
+    def fusion_setup_roto_tool(
+        source_node: str,
+        method: str = "magic_mask",
+        points: list | None = None,
+        center: dict | list | None = None,
+        width: float | None = None,
+        height: float | None = None,
+        soft_edge: float | None = None,
+        track_point: dict | list | None = None,
+        reference_frame: float | None = None,
+        track: bool = True,
+        confirm: bool = False,
+        name_prefix: str | None = None,
+        timeout_s: float = 600.0,
+    ) -> dict:
+        """Macro: cut a subject out of source_node (alpha = subject). method magic_mask uses
+        stroke points [{x, y, positive}] and tracks the matte; polygon / bspline (points) or
+        ellipse / rectangle (center, width, height) put a mask on a MatteControl, optionally
+        following a Tracker on track_point {x, y}. Coordinates 0..1. Tracking needs confirm=true;
+        track=false only builds. Returns nodes, output_node and every step."""
+
+        return fusion_setup_roto(
+            source_node, method=method, points=points, center=center, width=width, height=height,
+            soft_edge=soft_edge, track_point=track_point, reference_frame=reference_frame, track=track,
+            confirm=confirm, name_prefix=name_prefix, timeout_s=timeout_s,
+        )
+
+    @server.tool()
+    def fusion_setup_screen_replace_tool(
+        plate_node: str,
+        corners: dict,
+        replacement_node: str,
+        region: list | None = None,
+        reference_frame: float | None = None,
+        motion_type: str = "perspective",
+        track: bool = True,
+        confirm: bool = False,
+        name_prefix: str | None = None,
+        timeout_s: float = 600.0,
+    ) -> dict:
+        """Macro: replace a screen in plate_node with replacement_node. corners {top_left,
+        top_right, bottom_right, bottom_left: {x, y}} (0..1) at reference_frame. A Planar Tracker
+        tracks the screen (or region) and corner-pins the replacement onto it; its output is the
+        result. Needs confirm=true to track."""
+
+        return fusion_setup_screen_replace(
+            plate_node, corners, replacement_node, region=region, reference_frame=reference_frame,
+            motion_type=motion_type, track=track, confirm=confirm, name_prefix=name_prefix, timeout_s=timeout_s,
+        )
+
+    @server.tool()
+    def fusion_setup_stabilize_tool(
+        source_node: str,
+        method: str = "tracker",
+        points: list | None = None,
+        rotation: bool = False,
+        scaling: bool = False,
+        reference: str = "start",
+        reference_frame: float | None = None,
+        track: bool = True,
+        confirm: bool = False,
+        name_prefix: str | None = None,
+        timeout_s: float = 600.0,
+    ) -> dict:
+        """Macro: stabilise source_node. method tracker tracks feature points [{x, y}] (2+ for
+        rotation/scaling) and match-moves with Merge "BG only"; method planar tracks a region on
+        a flat surface and holds it steady. reference start / end / frame. Needs confirm=true."""
+
+        return fusion_setup_stabilize(
+            source_node, method=method, points=points, rotation=rotation, scaling=scaling, reference=reference,
+            reference_frame=reference_frame, track=track, confirm=confirm, name_prefix=name_prefix, timeout_s=timeout_s,
+        )
+
+    @server.tool()
+    def fusion_setup_camera_track_scene_tool(
+        source_node: str,
+        focal_length_mm: float | None = None,
+        film_gate: str | None = None,
+        mask_node: str | None = None,
+        export: list | None = None,
+        confirm: bool = False,
+        name_prefix: str | None = None,
+        timeout_s: float = 900.0,
+    ) -> dict:
+        """Macro: camera-track source_node into a 3D scene: Camera Tracker, Auto Track, Solve
+        (stops if too few tracks), Export (default camera, point_cloud, ground_plane, renderer).
+        Returns the solve error in pixels and the exported nodes. Needs confirm=true."""
+
+        return fusion_setup_camera_track_scene(
+            source_node, focal_length_mm=focal_length_mm, film_gate=film_gate, mask_node=mask_node,
+            export=export, confirm=confirm, name_prefix=name_prefix, timeout_s=timeout_s,
         )
 
     if resolve_installed():

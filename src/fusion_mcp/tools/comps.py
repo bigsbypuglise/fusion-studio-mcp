@@ -53,6 +53,7 @@ CAPABILITIES: dict[str, dict[str, str]] = {
     "camera_tracker": {"status": "scriptable", "route": "fusion_camera_tracker_create/_auto_track/_solve/_get_solve_report (synthetic dolly; solve refused below 8 tracks)"},
     "camera_tracker_export": {"status": "scriptable", "route": "fusion_camera_tracker_export_scene (RunExporter); UpdatePreviousExport not offered"},
     "surface_tracker": {"status": "scriptable", "route": "fusion_surface_tracker_create, then fusion_surface_tracker_track (views the tool, builds the mesh, sets the Track stage, presses the track button)"},
+    "workflow_macros": {"status": "scriptable", "route": "fusion_setup_roto / _screen_replace / _stabilize / _camera_track_scene chain the tools above; stop at the first failed step or unfinished job"},
     "modal_dialog_detection": {"status": "windows-only", "route": "main window disabled while a modal is open (Fusion, or Resolve on a Resolve target)"},
     "resolve_fusion_comps": {"status": "scriptable", "route": "resolve_import/export/load_fusion_comp, resolve_target_fusion_page_comp (fusion_* tools on a Resolve comp)"},
     "resolve_clip_operations": {"status": "scriptable", "route": "resolve_stabilize_clip, resolve_smart_reframe (needs scaleToCrop), resolve_create_fusion_clip"},
@@ -270,7 +271,7 @@ def fusion_probe_capabilities() -> dict[str, Any]:
         "library_path": find_fusion_library_path(),
         "modal_dialog_detection": modal,
         "capabilities": CAPABILITIES,
-        "capability_source": "Phase 0-4 probes on Fusion Studio 21.2, Phase 5 on Resolve Studio 21.2.1 (Windows); see FUSION_API_NOTES.md",
+        "capability_source": "Phase 0-4 and 6 on Fusion Studio 21.2, Phase 5 on Resolve Studio 21.2.1 (Windows); see FUSION_API_NOTES.md",
         "warnings": [],
         "errors": [],
     }

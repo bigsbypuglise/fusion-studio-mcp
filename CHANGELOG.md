@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.6.0 - 2026-12-11
+
+### Phase 6: workflow macros
+
+Four new tools (111 in total) that build a whole setup in one call, each render-verified against a
+known synthetic truth on Fusion Studio 21.2:
+
+- `fusion_setup_roto`: Magic Mask (strokes on a reference frame, tracked forward, backward or both;
+  IoU 0.9993-0.9994 vs ground truth), or a polygon / B-spline / ellipse / rectangle on a MatteControl,
+  optionally following a point Tracker (tracked ellipse IoU 1.0000 at frames 0/6/12; static polygon
+  cut-out centred where asked).
+- `fusion_setup_screen_replace`: Planar Tracker on the screen, then Corner Pin of the replacement
+  (insert within 0.25-0.58 px of the moving quad at frames 0/10/20).
+- `fusion_setup_stabilize`: point Tracker match move (drift 0.0 px) or Planar Tracker Steady (0.28 px).
+- `fusion_setup_camera_track_scene`: Camera Tracker auto track, solve and export of camera, point
+  cloud, ground plane and renderer (93 tracks, solve error 0.031 px on the synthetic dolly).
+
+Each macro checks its arguments, the node names it will create and `confirm` before changing
+anything, then runs the existing tools step by step (own undo group and guards each) and stops at the
+first failed step or unfinished tracking job, reporting `failed_step`, `remaining_steps` and the nodes
+it built in `partial_changes`.
+
+### Fixes found while building them
+
+- Reading an input driven by an expression could freeze Fusion right after a comp edit. It happened
+  on the mask Center that `fusion_attach_mask_to_track` links to a Tracker; Fusion needed a restart.
+  Inputs with an expression are now reported by their expression text (`"expression"` in input
+  entries) and not evaluated. Node counts before and after an edit no longer read every input of
+  every tool.
+- A match-moving point Tracker rendered the frame under the playhead unprocessed after a scripted
+  playhead move, in preview and Saver renders alike. `fusion_tracker_set_operation` /
+  `fusion_tracker_stabilize_setup` in match_move now park the playhead on the reference frame, where
+  the result is the same either way (`playhead_frame` in the result, plus a warning).
+- `fusion_surface_tracker_create`'s description no longer calls tracking UI-only.
+
 ## 0.5.1 - 2026-12-11
 
 ### Surface Tracker tracking from a script
