@@ -345,6 +345,40 @@ Last run, 2026-12-10, Windows 11, Fusion Studio 21.2: 3/3 Phase 4 live tests. Ac
 Camera Tracker test (an over-strict check on the exported render, since fixed), and the Phase 4
 file then passed 3/3. 131 unit tests passed; ruff clean.
 
+## Phase 5 Resolve Bridge (v0.5)
+
+Unit tests (no Resolve): `tests/test_resolve.py` uses fake Resolve objects that copy the probed behaviour
+(import replaces the active comp, AddFusionComp appends a default one). It covers the `CONNECTED_TO_RESOLVE`
+guard, the target proxy and stale targets, `fusion_new_comp` / `fusion_open_comp` refusals while targeting,
+import modes (add, first comp, replace with backup, new item), export path checks, Magic Mask / stabilise /
+reframe confirmations and warnings, and the Resolve dialog check.
+
+Live tests (Windows; Resolve Studio with external scripting Local, and Fusion Studio, both running). They are
+marked `resolve` and switch Resolve to a disposable project named `FusionMCP_Live_Test`:
+
+```powershell
+$env:RUN_RESOLVE_LIVE_TESTS = "1"
+.venv\Scripts\python.exe -m pytest -v -s tests\test_live_resolve.py
+```
+
+Pass criterion from the brief: export a comp from Fusion Studio, import it on a timeline item, load it, read
+the node list: identical. Everything else is checked by frames exported from Resolve. Last run:
+
+| Check | Result |
+|---|---|
+| Fusion Studio → Resolve node list (BG → Blur → Transform) | identical; back to Fusion Studio identical |
+| Resolve timeline frame vs Fusion Studio preview (R / G / B means) | 0.6757 / 0.2120 / 0 vs 0.6762 / 0.2113 / 0 |
+| `fusion_*` edit on a targeted Resolve comp, seen on Resolve's timeline | green 0.212 → 0.593 (preview 0.592); no dialog left |
+| Import guard: replacing user nodes without `replace=true` | refused; with it, backup .comp holds the old nodes |
+| Stabilise on a known shake (±6 / ±4 px) | jitter 6.46 px → 0.66 px (raw offsets matched the truth exactly) |
+| Smart Reframe on a 360x640 timeline, subject centroid x | 0.31-0.68 vs 0.11-0.84 with a centre crop |
+| Magic Mask without strokes | `MAGIC_MASK_FAILED`, as documented |
+| Fusion clip from two 16-frame items | one 32-frame item, renders |
+
+Last run, 2026-12-11, Windows 11, Resolve Studio 21.2.1.7 and Fusion Studio 21.2: 6/6 Resolve live tests.
+All 22 Fusion live tests across the other `tests/test_live_*.py` files passed afterwards, through the new
+connection guard. 151 unit tests passed; ruff clean.
+
 ## Production Safety
 
 Do not run future write-operation tests on an important comp. Use a new disposable composition and save test outputs under `examples/` or `deliverables/test-renders/`.

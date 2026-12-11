@@ -489,6 +489,62 @@ All three are Fusion Studio tools (the live tests carry `@pytest.mark.studio_onl
   `TrackForwardFromCurrentTime` returned True and tracked nothing (no render, `TrackedRange` stayed 0..0, 30 s
   of polling). Tracking a Surface Tracker is UI-only on 21.2; its track buttons are off the allow-list.
 
+## Confirmed DaVinci Resolve Studio 21.2.1 Behavior (v0.5 Phase 5, Resolve bridge): 2026-12-11
+
+Windows 11, Resolve Studio 21.2.1.7 with external scripting set to Local, Fusion Studio 21.2 alongside.
+
+Connection:
+
+- Fusion Studio's own `fusionscript.pyd` reaches Resolve: `scriptapp("Resolve")` works with no Resolve library
+  or environment variables. Resolve 21.1+ also ships `ResolvePython.exe` (Python 3.14) where
+  `import DaVinciResolveScript` works out of the box.
+- **With Fusion Studio closed, `scriptapp("Fusion")` connects to Resolve's built-in Fusion**
+  (`GetVersion()` → `{..., 'App': 'Resolve'}`, `FUSIONS_FileName` = Resolve.exe). With both running it reaches
+  Fusion Studio (`'App': 'Fusion'`). `connect_to_fusion` now refuses the Resolve case (`CONNECTED_TO_RESOLVE`)
+  unless a Resolve comp was targeted on purpose.
+- Any modal in Resolve blocks its scripting API: while Fusion's "Render completed!" box (from an unlocked
+  `comp.Render` on a Resolve comp) was open, `CreateTimelineFromClips` and `AppendToTimeline` returned None.
+  The main window is disabled while it is open, as in Fusion Studio. A locked render shows no box.
+
+Fusion comps on timeline items:
+
+- `Timeline.InsertFusionCompositionIntoTimeline()` adds a 120-frame "Fusion Composition" item at the playhead on
+  track 1, with one comp, `Composition 1`, holding `MediaOut1`. A media clip item starts with no comps;
+  `AddFusionComp()` adds one with `MediaIn1` and `MediaOut1`.
+- `GetFusionCompByIndex/ByName` return ordinary Fusion `Composition` objects: `GetToolList`, `AddTool`,
+  `Lock`, `StartUndo`, `SetInput` and a locked Saver `comp.Render` all work, so every `fusion_*` tool runs
+  on them unchanged (`resolve_target_fusion_page_comp`). `resolve.Fusion().GetCurrentComp()` is None on the
+  Edit page, so the target keeps the comp by item id and name instead.
+- **`ImportFusionComp(path)` replaces the contents of the item's active comp** (the last one given to
+  `LoadFusionCompByName`) and only creates a comp when the item has none. It never adds one, despite the API
+  reference ("creating and adding a new composition"). Seen on a Fusion Composition item, on a media clip and
+  with two comps (the loaded one was replaced each time), including over user nodes.
+- A comp saved from Fusion Studio has no `MediaOut`, so the item renders black until one is wired. Adding a
+  `MediaOut` with `AddTool` and connecting it shows the comp on the timeline.
+- `ExportFusionComp(path, index)` writes a .comp that Fusion Studio opens with identical nodes, connections and
+  values. `RenameFusionCompByName`, `DeleteFusionCompByName` work.
+- `Timeline.CreateFusionClip([items])` replaces adjacent items with one "Fusion Clip 1" item spanning them; its
+  comp lives in the media pool, so `GetFusionCompNameList()` on the new item is empty.
+
+Clip operations (Color/Edit page):
+
+- `TimelineItem.ExportFrame(offset, {"outputType": "file", "filePath": ..., "maxDimension": n})` renders a frame
+  at timeline resolution (or capped by `maxDimension`), graded, through Fusion comps. It is the render check for
+  the bridge (`resolve_export_frame`).
+- `Stabilize()` returns True in about 0.25 s and stabilises with the Inspector's current settings, which are not
+  exposed (`GetProperty()` has no stabilisation keys). On a synthetic shake (±6 px / ±4 px) the frame-to-frame
+  jitter was removed and a slow drift of a few pixels remained: the default smooths rather than locks.
+- `SmartReframe()` returns True; `Project.GetSmartReframeStatus()` reports `{"JobStatus": "Complete"}`. It only
+  moves the frame when the timeline crops mismatched resolutions (`timelineInputResMismatchBehavior` =
+  `scaleToCrop`): on a 360x640 timeline the subject's centroid stayed within 0.32-0.63 of the width, against
+  0.11-0.86 with a plain centre crop. With scale-to-fit it changed nothing.
+- `CreateMagicMask("F"|"B"|"BI")` and `RegenerateMagicMask()` return False on a clip with no Magic Mask strokes,
+  on the Edit and Color pages. Scripts cannot draw strokes, so the positive path needs strokes drawn in
+  Resolve first (not verified here).
+
+Native MCP server: `ResolveMCP.exe --dump-tools` lists 19 tools (no Fusion-page tools); see
+`briefs/native_mcp_diff_2026-12-11.md`.
+
 ## Current Write API Limits
 
 - No render-triggering output reads are used.

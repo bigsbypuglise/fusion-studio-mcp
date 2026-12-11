@@ -8,6 +8,7 @@ from typing import Any
 
 from fusion_mcp.errors import failure
 from fusion_mcp.fusion_connection import (
+    _target_failure,
     attrs_for,
     composition_summary,
     connect_to_fusion,
@@ -61,7 +62,7 @@ def _active_comp(operation: str) -> tuple[Any | None, dict[str, Any] | None]:
             suggested_fix="Set FUSION_SCRIPT_LIB or PYTHONPATH to Fusion.app/Contents/Libraries.",
         )
     except Exception as exc:  # noqa: BLE001 - Fusion bridge can raise non-standard errors
-        return None, _connection_failure(operation, exc)
+        return None, _target_failure(operation, exc) or _connection_failure(operation, exc)
 
     if not fusion:
         return None, _connection_failure(operation)

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from .logging_config import configure_logging
+from .resolve_bridge import resolve_installed
+from .tools import resolve as resolve_tools
 from .tools.animation import (
     fusion_clear_keyframes,
     fusion_delete_keyframe,
@@ -1148,7 +1150,134 @@ def build_server():
             motion_range=motion_range, mesh_rigidity=mesh_rigidity, point_limit=point_limit, x=x, y=y,
         )
 
+    if resolve_installed():
+        _register_resolve_tools(server)
+
     return server
+
+
+def _register_resolve_tools(server) -> None:
+    """resolve_* tools: registered when DaVinci Resolve is installed (or
+    FUSION_MCP_ENABLE_RESOLVE=1); each reports RESOLVE_NOT_RUNNING when Resolve is closed."""
+
+    @server.tool()
+    def resolve_get_status_tool() -> dict:
+        """Resolve's product, version, page, current project and timeline, and which comp the
+        fusion_* tools target (Fusion Studio unless resolve_target_fusion_page_comp is set)."""
+
+        return resolve_tools.resolve_get_status()
+
+    @server.tool()
+    def resolve_list_fusion_comps_tool(
+        timeline_name: str | None = None, item_id: str | None = None, include_tools: bool = False
+    ) -> dict:
+        """List the timeline's video items (item_id, name, track, start/end) and their Fusion
+        comps; include_tools=true adds node names per comp."""
+
+        return resolve_tools.resolve_list_fusion_comps(timeline_name, item_id, include_tools)
+
+    @server.tool()
+    def resolve_load_fusion_comp_tool(item_id: str, comp_name: str, timeline_name: str | None = None) -> dict:
+        """Make comp_name the item's active Fusion comp."""
+
+        return resolve_tools.resolve_load_fusion_comp(item_id, comp_name, timeline_name)
+
+    @server.tool()
+    def resolve_import_fusion_comp_tool(
+        path: str,
+        item_id: str | None = None,
+        comp_name: str | None = None,
+        new_item: bool = False,
+        replace: bool = False,
+        media_out_from: str | None = None,
+        timeline_name: str | None = None,
+    ) -> dict:
+        """Import a .comp file (e.g. saved from Fusion Studio) onto a Resolve timeline item.
+        new_item=true inserts a Fusion Composition at the playhead. On item_id a new comp is
+        added unless comp_name is given; replacing a comp with nodes needs replace=true and
+        exports a backup first. media_out_from wires that node to a MediaOut so the timeline
+        shows the comp."""
+
+        return resolve_tools.resolve_import_fusion_comp(
+            path, item_id=item_id, comp_name=comp_name, new_item=new_item, replace=replace,
+            media_out_from=media_out_from, timeline_name=timeline_name,
+        )
+
+    @server.tool()
+    def resolve_export_fusion_comp_tool(
+        item_id: str, comp_name: str, path: str, allow_overwrite: bool = False, timeline_name: str | None = None
+    ) -> dict:
+        """Export one of an item's Fusion comps to a .comp file (open it in Fusion Studio)."""
+
+        return resolve_tools.resolve_export_fusion_comp(item_id, comp_name, path, allow_overwrite, timeline_name)
+
+    @server.tool()
+    def resolve_target_fusion_page_comp_tool(
+        item_id: str | None = None,
+        comp_name: str | None = None,
+        timeline_name: str | None = None,
+        clear: bool = False,
+        load: bool = True,
+    ) -> dict:
+        """Point every fusion_* tool at one comp on a Resolve timeline item (clear=true goes back
+        to Fusion Studio). While set, fusion_new_comp and fusion_open_comp refuse."""
+
+        return resolve_tools.resolve_target_fusion_page_comp(item_id, comp_name, timeline_name, clear, load)
+
+    @server.tool()
+    def resolve_insert_fusion_composition_tool(timeline_name: str | None = None) -> dict:
+        """Insert an empty Fusion Composition item at the playhead."""
+
+        return resolve_tools.resolve_insert_fusion_composition(timeline_name)
+
+    @server.tool()
+    def resolve_create_fusion_clip_tool(
+        item_ids: list[str], confirm: bool = False, timeline_name: str | None = None
+    ) -> dict:
+        """Combine timeline items into one Fusion clip (confirm=true)."""
+
+        return resolve_tools.resolve_create_fusion_clip(item_ids, confirm, timeline_name)
+
+    @server.tool()
+    def resolve_create_magic_mask_tool(
+        item_id: str, mode: str = "forward", confirm: bool = False, timeline_name: str | None = None
+    ) -> dict:
+        """Run Color page Magic Mask analysis (forward | backward | bidirectional). Scripts cannot
+        draw Magic Mask strokes: they must already exist on the item's Color page node."""
+
+        return resolve_tools.resolve_create_magic_mask(item_id, mode, confirm, timeline_name)
+
+    @server.tool()
+    def resolve_regenerate_magic_mask_tool(item_id: str, confirm: bool = False, timeline_name: str | None = None) -> dict:
+        """Re-run an existing Color page Magic Mask (strokes drawn in Resolve)."""
+
+        return resolve_tools.resolve_regenerate_magic_mask(item_id, confirm, timeline_name)
+
+    @server.tool()
+    def resolve_stabilize_clip_tool(item_id: str, confirm: bool = False, timeline_name: str | None = None) -> dict:
+        """Stabilise a media clip with Resolve's stabiliser at its current settings."""
+
+        return resolve_tools.resolve_stabilize_clip(item_id, confirm, timeline_name)
+
+    @server.tool()
+    def resolve_smart_reframe_tool(
+        item_id: str, confirm: bool = False, wait: bool = True, timeout_s: float = 120.0,
+        timeline_name: str | None = None,
+    ) -> dict:
+        """Smart Reframe a clip on a timeline of another aspect ratio; the timeline must crop
+        mismatched resolutions (scaleToCrop) for the frame to move."""
+
+        return resolve_tools.resolve_smart_reframe(item_id, confirm, wait, timeout_s, timeline_name)
+
+    @server.tool()
+    def resolve_export_frame_tool(
+        frame: int, path: str, item_id: str | None = None, max_dimension: int = 0,
+        allow_overwrite: bool = False, timeline_name: str | None = None,
+    ) -> dict:
+        """Render one timeline (or item) frame to .png/.jpg and return channel stats, to check
+        a Resolve edit by its pixels."""
+
+        return resolve_tools.resolve_export_frame(frame, path, item_id, max_dimension, allow_overwrite, timeline_name)
 
 
 def main() -> None:

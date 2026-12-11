@@ -7,6 +7,7 @@ from typing import Any
 
 from fusion_mcp.errors import failure
 from fusion_mcp.fusion_connection import (
+    _target_failure,
     attrs_for,
     compact_attrs,
     composition_summary,
@@ -151,6 +152,9 @@ def fusion_get_tool_catalog(search: str | None = None) -> dict[str, Any]:
     try:
         fusion = connect_to_fusion()
     except Exception as exc:  # noqa: BLE001
+        target_failure = _target_failure(operation, exc)
+        if target_failure:
+            return target_failure
         return failure(
             operation=operation,
             error_code="FUSION_NOT_RUNNING",

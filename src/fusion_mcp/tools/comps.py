@@ -14,6 +14,7 @@ from typing import Any
 from fusion_mcp.dialogs import check_dialogs, fusion_modal_state
 from fusion_mcp.errors import failure
 from fusion_mcp.fusion_connection import (
+    _target_failure,
     attrs_for,
     composition_summary,
     connect_to_fusion,
@@ -22,6 +23,7 @@ from fusion_mcp.fusion_connection import (
     plain_value,
     safe_call,
 )
+from fusion_mcp.resolve_bridge import get_target, target_summary
 from fusion_mcp.safety import add_tool_detached, composition_edit_scope
 from fusion_mcp.tools.editing import _active_comp, _find_tool, _tool_name
 
@@ -51,7 +53,10 @@ CAPABILITIES: dict[str, dict[str, str]] = {
     "camera_tracker": {"status": "scriptable", "route": "fusion_camera_tracker_create/_auto_track/_solve/_get_solve_report (synthetic dolly; solve refused below 8 tracks)"},
     "camera_tracker_export": {"status": "scriptable", "route": "fusion_camera_tracker_export_scene (RunExporter); UpdatePreviousExport not offered"},
     "surface_tracker": {"status": "ui-only-tracking", "route": "fusion_surface_tracker_create sets a boundary; track buttons are no-ops from scripts on 21.2"},
-    "modal_dialog_detection": {"status": "windows-only", "route": "main window disabled while a modal is open"},
+    "modal_dialog_detection": {"status": "windows-only", "route": "main window disabled while a modal is open (Fusion, or Resolve on a Resolve target)"},
+    "resolve_fusion_comps": {"status": "scriptable", "route": "resolve_import/export/load_fusion_comp, resolve_target_fusion_page_comp (fusion_* tools on a Resolve comp)"},
+    "resolve_clip_operations": {"status": "scriptable", "route": "resolve_stabilize_clip, resolve_smart_reframe (needs scaleToCrop), resolve_create_fusion_clip"},
+    "resolve_magic_mask": {"status": "needs-strokes", "route": "resolve_create_magic_mask runs analysis only; strokes must be drawn on the Color page"},
 }
 
 STUDIO_ONLY_TOOLS = ("MagicMask", "Dimension.CameraTracker", "SurfaceTracker", "Dimension.PlanarTracker")
@@ -65,6 +70,9 @@ def _fusion(operation: str) -> tuple[Any | None, dict[str, Any] | None]:
         import_fusionscript()
         fusion = connect_to_fusion()
     except Exception as exc:  # noqa: BLE001
+        target_failure = _target_failure(operation, exc)
+        if target_failure:
+            return None, target_failure
         return None, failure(
             operation=operation,
             error_code="FUSION_SCRIPT_IMPORT_FAILED",
@@ -83,8 +91,23 @@ def _fusion(operation: str) -> tuple[Any | None, dict[str, Any] | None]:
     return fusion, None
 
 
+def _refuse_on_resolve_target(operation: str) -> dict[str, Any] | None:
+    if get_target() is None:
+        return None
+    return failure(
+        operation=operation,
+        error_code="RESOLVE_TARGET_ACTIVE",
+        error_message="fusion_* tools are targeting a Resolve comp; this tool opens comps in Fusion Studio.",
+        likely_cause="resolve_target_fusion_page_comp is in effect.",
+        suggested_fix="Call resolve_target_fusion_page_comp(clear=true) first, or use resolve_import_fusion_comp.",
+    ) | {"fusion_target": target_summary()}
+
+
 def fusion_new_comp(start_frame: int = 0, end_frame: int = 100) -> dict[str, Any]:
     operation = "fusion_new_comp"
+    refused = _refuse_on_resolve_target(operation)
+    if refused:
+        return refused
     fusion, error = _fusion(operation)
     if error:
         return error
@@ -128,6 +151,9 @@ def fusion_new_comp(start_frame: int = 0, end_frame: int = 100) -> dict[str, Any
 
 def fusion_open_comp(path: str) -> dict[str, Any]:
     operation = "fusion_open_comp"
+    refused = _refuse_on_resolve_target(operation)
+    if refused:
+        return refused
     fusion, error = _fusion(operation)
     if error:
         return error
@@ -244,7 +270,7 @@ def fusion_probe_capabilities() -> dict[str, Any]:
         "library_path": find_fusion_library_path(),
         "modal_dialog_detection": modal,
         "capabilities": CAPABILITIES,
-        "capability_source": "Phase 0-4 probes on Fusion Studio 21.2 (Windows); see FUSION_API_NOTES.md",
+        "capability_source": "Phase 0-4 probes on Fusion Studio 21.2, Phase 5 on Resolve Studio 21.2.1 (Windows); see FUSION_API_NOTES.md",
         "warnings": [],
         "errors": [],
     }

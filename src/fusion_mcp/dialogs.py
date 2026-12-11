@@ -23,10 +23,23 @@ import sys
 from typing import Any
 
 
-def _fusion_pids() -> set[int]:
+FUSION_IMAGE = "Fusion.exe"
+RESOLVE_IMAGE = "Resolve.exe"
+
+
+def target_image() -> str:
+    """Resolve.exe while fusion_* tools target a Resolve comp, else Fusion.exe."""
+
+    from fusion_mcp.resolve_bridge import get_target
+
+    return RESOLVE_IMAGE if get_target() is not None else FUSION_IMAGE
+
+
+def _fusion_pids(image: str | None = None) -> set[int]:
+    image = image or target_image()
     try:
         out = subprocess.run(
-            ["tasklist", "/FI", "IMAGENAME eq Fusion.exe", "/FO", "CSV", "/NH"],
+            ["tasklist", "/FI", f"IMAGENAME eq {image}", "/FO", "CSV", "/NH"],
             capture_output=True,
             text=True,
             check=False,
@@ -42,15 +55,16 @@ def _fusion_pids() -> set[int]:
     return pids
 
 
-def fusion_windows() -> list[dict[str, Any]] | None:
-    """Visible top-level Fusion windows, or None when not on Windows."""
+def fusion_windows(image: str | None = None) -> list[dict[str, Any]] | None:
+    """Visible top-level windows of Fusion (or of Resolve while a Resolve comp is the
+    target, or of ``image``), or None when not on Windows."""
 
     if sys.platform != "win32":
         return None
     import ctypes
     from ctypes import wintypes
 
-    pids = _fusion_pids()
+    pids = _fusion_pids(image)
     if not pids:
         return []
     user32 = ctypes.windll.user32  # type: ignore[attr-defined]
@@ -109,11 +123,19 @@ def fusion_modal_state() -> dict[str, Any]:
     return modal_state_from_windows(fusion_windows())
 
 
+def resolve_modal_state() -> dict[str, Any]:
+    """Whether DaVinci Resolve shows a modal dialog. Unlike Fusion Studio's render-result
+    box, any Resolve modal (even "Render completed!") blocks Resolve's scripting API: its
+    calls return None until the box is closed (live, Resolve Studio 21.2.1)."""
+
+    return modal_state_from_windows(fusion_windows(RESOLVE_IMAGE))
+
+
 _UIA_SCRIPT = r"""
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $A = [System.Windows.Automation.AutomationElement]
 $scope = [System.Windows.Automation.TreeScope]
-foreach ($p in Get-Process Fusion -ErrorAction SilentlyContinue) {
+foreach ($p in Get-Process @@PROCESS@@ -ErrorAction SilentlyContinue) {
   $cond = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, $p.Id)
   foreach ($top in $A::RootElement.FindAll($scope::Children, $cond)) {
     foreach ($win in $top.FindAll($scope::Children, [System.Windows.Automation.Condition]::TrueCondition)) {
@@ -132,8 +154,8 @@ foreach ($p in Get-Process Fusion -ErrorAction SilentlyContinue) {
 """
 
 
-def dialog_contents(timeout_s: float = 20.0) -> list[dict[str, Any]]:
-    """Text and buttons of Fusion's open dialogs, read through Windows UI Automation.
+def dialog_contents(timeout_s: float = 20.0, image: str | None = None) -> list[dict[str, Any]]:
+    """Text and buttons of Fusion's (or Resolve's) open dialogs, read through Windows UI Automation.
 
     Slow (one PowerShell process), so only call it once a modal is known to be open.
     Returns an empty list when unavailable.
@@ -143,7 +165,8 @@ def dialog_contents(timeout_s: float = 20.0) -> list[dict[str, Any]]:
         return []
     try:
         out = subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command", _UIA_SCRIPT],
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+             _UIA_SCRIPT.replace("@@PROCESS@@", (image or target_image()).removesuffix(".exe"))],
             capture_output=True,
             text=True,
             check=False,
