@@ -20,7 +20,11 @@ One PR per phase; nothing merges to `main` without review.
   without enough tracks), solve report and scene export; Surface Tracker creation with a boundary.
   Open: Surface Tracker tracking is UI-only on 21.2 (a UI-automation fallback needs Anj's yes);
   Camera Tracker on real footage; `UpdatePreviousExport` (no effect from scripts).
-- Phase 5, Resolve bridge.
+- Phase 5, Resolve bridge: done (v0.5.0, Resolve Studio 21.2.1). Comp import/export between Fusion Studio
+  and timeline items (import adds a comp; replacing needs `replace=true` and backs up), `fusion_*` tools on a
+  Resolve Fusion-page comp, stabilise, Smart Reframe, Fusion clips, frame export; `fusion_*` refuse to
+  edit Resolve unasked. Native MCP diff in `briefs/`. Open: Color page Magic Mask needs strokes drawn in
+  Resolve (analysis only, unverified with strokes); stabiliser settings are not scriptable.
 - Phase 6, workflow macros.
 
 ## v0.1

@@ -75,8 +75,23 @@ def import_fusionscript() -> Any:
 
 
 def connect_to_fusion() -> Any | None:
+    """Fusion Studio, or the Resolve comp chosen with resolve_target_fusion_page_comp.
+
+    Raises resolve_bridge.FusionTargetError when only Resolve answers as "Fusion" or the
+    Resolve target is gone, so no fusion_* tool edits Resolve unasked."""
+
+    from fusion_mcp.resolve_bridge import connect_target_fusion
+
     fusionscript = import_fusionscript()
-    return fusionscript.scriptapp(os.environ.get("FUSION_APP_NAME", "Fusion"))
+    return connect_target_fusion(fusionscript, os.environ.get("FUSION_APP_NAME", "Fusion"))
+
+
+def _target_failure(operation: str, exc: Exception) -> dict[str, Any] | None:
+    """A result for a Fusion-target refusal (connected to Resolve, stale Resolve target)."""
+
+    from fusion_mcp.resolve_bridge import FusionTargetError
+
+    return exc.as_failure(operation) if isinstance(exc, FusionTargetError) else None
 
 
 def get_current_comp(fusion: Any) -> Any | None:
@@ -391,6 +406,9 @@ def inspect_current_composition() -> dict[str, Any]:
             suggested_fix="Set FUSION_SCRIPT_LIB or PYTHONPATH to Fusion.app/Contents/Libraries.",
         )
     except Exception as exc:  # noqa: BLE001 - scripting bridge can raise non-standard errors
+        target_failure = _target_failure(operation, exc)
+        if target_failure:
+            return target_failure
         return failure(
             operation=operation,
             error_code="FUSION_SCRIPT_IMPORT_FAILED",

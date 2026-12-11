@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.5.0 - 2026-12-11
+
+### Phase 5: Resolve bridge
+
+New `resolve_*` MCP tools (13, 106 in total), verified on DaVinci Resolve Studio 21.2.1 by exporting
+frames from Resolve. They are registered when Resolve is installed (`FUSION_MCP_ENABLE_RESOLVE` overrides):
+
+- `resolve_get_status`, `resolve_list_fusion_comps`, `resolve_load_fusion_comp`.
+- `resolve_import_fusion_comp` / `resolve_export_fusion_comp`: move comps between Fusion Studio and timeline
+  items. Resolve's `ImportFusionComp` replaces the active comp (not what its reference says), so the tool adds
+  a comp by default and replaces one only with `replace=true`, after exporting a backup. `media_out_from`
+  wires a MediaOut so the timeline shows a comp built in Fusion Studio.
+- `resolve_target_fusion_page_comp`: every `fusion_*` tool runs on a Resolve Fusion-page comp until cleared.
+- `resolve_insert_fusion_composition`, `resolve_create_fusion_clip`, `resolve_stabilize_clip`,
+  `resolve_smart_reframe`, `resolve_export_frame`.
+- `resolve_create_magic_mask` / `resolve_regenerate_magic_mask`: Color page analysis. Scripts cannot draw
+  strokes, so without strokes drawn in Resolve they report `MAGIC_MASK_FAILED` and say why.
+
+Measured on the live tests: a comp built in Fusion Studio comes back from Resolve with the same nodes, and
+Resolve's frame matches Fusion Studio's preview within 0.001 per channel; an edit made with `fusion_*` tools
+on a targeted Resolve comp shows on Resolve's timeline (green 0.21 → 0.59, preview 0.59); stabilise cut
+frame-to-frame jitter from 6.5 px to 0.7 px on a known shake; Smart Reframe kept the subject within 0.31-0.68
+of a vertical frame (0.11-0.84 with a centre crop).
+
+Safety:
+
+- With Fusion Studio closed, Fusion's scripting connection silently reached Resolve's built-in Fusion, so
+  `fusion_*` tools would have edited Resolve. They now refuse with `CONNECTED_TO_RESOLVE` unless a Resolve comp
+  was targeted on purpose.
+- Any Resolve modal blocks Resolve's scripting API; `resolve_*` tools check first and report
+  `RESOLVE_BLOCKED_BY_DIALOG` with the dialog's text. Dialog detection follows the Fusion target.
+
+Also: `briefs/native_mcp_diff_2026-12-11.md` compares Resolve 21.2.1's own MCP server (19 tools, none for the
+Fusion page) with this one; a `resolve` pytest marker.
+
 ## 0.4.0 - 2026-12-10
 
 ### Phase 4: Magic Mask, Camera Tracker, Surface Tracker

@@ -29,6 +29,9 @@ This project starts conservatively: prove the Fusion connection first, then expo
 - v0.4.0 Phase 4 (2026-12-10): Magic Mask (points, track, status, matte finesse), Camera Tracker
   (auto track, solve, solve report, scene export) and Surface Tracker creation; 3D nodes and 3D
   scene links in `fusion_create_node` / `fusion_connect_nodes`. Render-verified on Fusion Studio 21.2
+- v0.5.0 Phase 5 (2026-12-11): Resolve bridge. Comps move between Fusion Studio and Resolve timeline
+  items, every `fusion_*` tool can run on a Resolve Fusion-page comp, plus stabilise, Smart Reframe,
+  Fusion clips and Color page Magic Mask analysis. Verified on Resolve Studio 21.2.1 by frame export
 
 ## Requirements
 
@@ -713,6 +716,41 @@ Surface Tracker:
   return success from a script and track nothing, so they are not allow-listed. Select the node
   and press Track Forward in Fusion's Inspector.
 
+## Resolve Bridge (v0.5 Phase 5)
+
+The `resolve_*` tools are registered when DaVinci Resolve is installed (or with
+`FUSION_MCP_ENABLE_RESOLVE=1`; `0` hides them). They need **Resolve Studio** with Preferences > System >
+General > External scripting using set to **Local**. No extra library or environment variables: Fusion
+Studio's `fusionscript` reaches Resolve. Tools act on the project open in Resolve, on its current timeline
+unless `timeline_name` is given, and address timeline items by `item_id` from `resolve_list_fusion_comps`.
+
+- `resolve_get_status`, `resolve_list_fusion_comps(include_tools)`, `resolve_load_fusion_comp`.
+- `resolve_import_fusion_comp(path, item_id | new_item=true, comp_name, replace, media_out_from)`: bring a
+  comp saved in Fusion Studio onto a timeline item. By default a new comp is added to the item. Resolve's own
+  import *replaces* the active comp, so replacing an existing comp with nodes needs `replace=true` and exports
+  a backup .comp first. A Fusion Studio comp has no MediaOut: `media_out_from="NodeName"` wires one so the
+  timeline shows it.
+- `resolve_export_fusion_comp(item_id, comp_name, path)`: write it back to a .comp for Fusion Studio.
+- `resolve_target_fusion_page_comp(item_id, comp_name)`: every `fusion_*` tool (nodes, masks, trackers,
+  preview renders, ...) now edits that Resolve comp; `clear=true` goes back to Fusion Studio. While it is set,
+  `fusion_new_comp` / `fusion_open_comp` refuse.
+- `resolve_insert_fusion_composition`, `resolve_create_fusion_clip(item_ids, confirm=true)`.
+- `resolve_stabilize_clip(item_id, confirm=true)`: Resolve's stabiliser at its current settings (they are not
+  scriptable; the default smooths the camera rather than locking it).
+- `resolve_smart_reframe(item_id, confirm=true)`: for a timeline of another aspect ratio whose
+  mismatched-resolution setting crops (`scaleToCrop`).
+- `resolve_create_magic_mask(item_id, mode, confirm=true)` / `resolve_regenerate_magic_mask`: Color page Magic
+  Mask analysis only. Scripts cannot draw strokes; draw them in Resolve first.
+- `resolve_export_frame(frame, path, item_id, max_dimension)`: render a timeline or item frame to PNG/JPG with
+  channel stats, to check an edit by its pixels.
+
+Safety: when Fusion Studio is closed, Fusion's scripting connection reaches Resolve's built-in Fusion instead.
+`fusion_*` tools refuse that (`CONNECTED_TO_RESOLVE`) unless you targeted a Resolve comp. Any Resolve dialog
+blocks Resolve's scripting, so `resolve_*` tools report `RESOLVE_BLOCKED_BY_DIALOG` with its text.
+
+Resolve 21.2.1 ships its own MCP server (`ResolveMCP.exe`, 19 general tools, no Fusion-page tools);
+`briefs/native_mcp_diff_2026-12-11.md` compares the two.
+
 ## Testing
 
 Run unit tests and lint:
@@ -766,8 +804,8 @@ cycles wrote EXR files successfully.
 
 ## Versioning
 
-The project uses semantic versioning. The current release is `0.4.0`: v0.1 control (guarded
+The project uses semantic versioning. The current release is `0.5.0`: v0.1 control (guarded
 editing, graph building, diagnostics, graph export, Saver-targeted rendering), the v0.2
-settings, button/job, preview-render and mask tools, the v0.3 Tracker and Planar Tracker tools, and
-the v0.4 Magic Mask, Camera Tracker and Surface Tracker tools. Reserve `1.0.0` for broader production
+settings, button/job, preview-render and mask tools, the v0.3 Tracker and Planar Tracker tools,
+the v0.4 Magic Mask, Camera Tracker and Surface Tracker tools, and the v0.5 Resolve bridge. Reserve `1.0.0` for broader production
 confidence across more Fusion/Resolve versions and larger real-world comps.
