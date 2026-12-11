@@ -85,6 +85,23 @@ from .tools.masks import (
     fusion_set_mask_properties,
 )
 from .tools.preview import fusion_render_preview_frame
+from .tools.trackers import (
+    fusion_planar_tracker_create,
+    fusion_planar_tracker_create_planar_transform,
+    fusion_planar_tracker_get_track_data,
+    fusion_planar_tracker_run,
+    fusion_planar_tracker_set_mode,
+    fusion_planar_tracker_set_region,
+    fusion_planar_tracker_set_track_data,
+    fusion_tracker_add_point,
+    fusion_tracker_create,
+    fusion_tracker_get_path,
+    fusion_tracker_link_output,
+    fusion_tracker_run,
+    fusion_tracker_set_operation,
+    fusion_tracker_set_path,
+    fusion_tracker_stabilize_setup,
+)
 from .tools.settings import (
     fusion_apply_tool_settings,
     fusion_get_tool_settings,
@@ -745,6 +762,242 @@ def build_server():
             path=path, source_node=source_node, channel=channel, name=name, invert=invert,
             attach_to=attach_to, attach_input=attach_input, replace=replace,
         )
+
+    # ------------------------------------------------------------------ Phase 3: tracking
+
+    @server.tool()
+    def fusion_tracker_create_tool(
+        points: list,
+        source_node: str | None = None,
+        name: str | None = None,
+        operation_mode: str = "none",
+        adaptive_mode: str | None = None,
+        x: float | None = None,
+        y: float | None = None,
+    ) -> dict:
+        """Create a Tracker with classic pattern points (never IntelliTrack, which froze 21.2
+        from scripts). points: [{x, y, pattern_width?, pattern_height?, search_width?,
+        search_height?, name?, pattern_frame?, path?}] in 0..1 image coordinates; path
+        [{frame, x, y}] imports an existing track. adaptive_mode: none / every_frame /
+        best_match (every_frame held perspective-warped texture to 0.44 px)."""
+
+        return fusion_tracker_create(
+            points, source_node=source_node, name=name, operation_mode=operation_mode,
+            adaptive_mode=adaptive_mode, x=x, y=y,
+        )
+
+    @server.tool()
+    def fusion_tracker_add_point_tool(
+        node_name: str,
+        x: float,
+        y: float,
+        pattern_width: float | None = None,
+        pattern_height: float | None = None,
+        search_width: float | None = None,
+        search_height: float | None = None,
+        name: str | None = None,
+        pattern_frame: float | None = None,
+    ) -> dict:
+        """Add a pattern point to a Tracker at (x, y) in 0..1 image coordinates."""
+
+        return fusion_tracker_add_point(
+            node_name, x, y, pattern_width=pattern_width, pattern_height=pattern_height,
+            search_width=search_width, search_height=search_height, name=name, pattern_frame=pattern_frame,
+        )
+
+    @server.tool()
+    def fusion_tracker_run_tool(
+        node_name: str,
+        direction: str = "forward",
+        start_frame: float | None = None,
+        confirm: bool = False,
+        wait: bool = True,
+        timeout_s: float = 120.0,
+        allow_risky: bool = False,
+    ) -> dict:
+        """Track a Tracker (forward / reverse / bidirectional) as a job; needs confirm=true
+        because it replaces track data. Poll with fusion_get_job_status when wait=false."""
+
+        return fusion_tracker_run(
+            node_name, direction=direction, start_frame=start_frame, confirm=confirm, wait=wait,
+            timeout_s=timeout_s, allow_risky=allow_risky,
+        )
+
+    @server.tool()
+    def fusion_tracker_get_path_tool(
+        node_name: str,
+        point: int = 1,
+        start_frame: float | None = None,
+        end_frame: float | None = None,
+        step: float = 1.0,
+    ) -> dict:
+        """Read a tracked point's path per frame (0..1 and pixels)."""
+
+        return fusion_tracker_get_path(node_name, point=point, start_frame=start_frame, end_frame=end_frame, step=step)
+
+    @server.tool()
+    def fusion_tracker_set_path_tool(node_name: str, point: int, samples: list, replace: bool = False) -> dict:
+        """Overwrite a tracked point's path with [{frame, x, y}] (needs replace=true). Only
+        points that already have a path; otherwise use fusion_tracker_create with path."""
+
+        return fusion_tracker_set_path(node_name, point, samples, replace=replace)
+
+    @server.tool()
+    def fusion_tracker_set_operation_tool(
+        node_name: str,
+        operation_mode: str,
+        foreground_node: str | None = None,
+        merge: str | None = None,
+        corners: dict | None = None,
+        mapping_type: str | None = None,
+        position: bool | None = None,
+        rotation: bool | None = None,
+        scaling: bool | None = None,
+        reference: str | None = None,
+        reference_frame: float | None = None,
+        replace: bool = False,
+    ) -> dict:
+        """Tracker operation: none / match_move / corner_positioning / perspective_positioning.
+        merge: bg_only / fg_only / fg_over_bg / bg_over_fg. corners: {top_left: point, ...}.
+        mapping_type: bilinear / perspective. reference: select_time / start / start_and_end /
+        end / custom (or reference_frame)."""
+
+        return fusion_tracker_set_operation(
+            node_name, operation_mode, foreground_node=foreground_node, merge=merge, corners=corners,
+            mapping_type=mapping_type, position=position, rotation=rotation, scaling=scaling,
+            reference=reference, reference_frame=reference_frame, replace=replace,
+        )
+
+    @server.tool()
+    def fusion_tracker_link_output_tool(
+        tracker_node: str,
+        target_node: str,
+        target_input: str,
+        output: str = "steady_position",
+        point: int | None = None,
+        replace: bool = False,
+        allow_risky: bool = False,
+    ) -> dict:
+        """Drive a Point/Number input from a Tracker output (steady_position, unsteady_position,
+        steady_angle, steady_size, steady_axis, or per point: position, perspective_position)."""
+
+        return fusion_tracker_link_output(
+            tracker_node, target_node, target_input, output=output, point=point, replace=replace, allow_risky=allow_risky,
+        )
+
+    @server.tool()
+    def fusion_tracker_stabilize_setup_tool(
+        node_name: str,
+        position: bool = True,
+        rotation: bool = False,
+        scaling: bool = False,
+        reference: str = "start",
+        reference_frame: float | None = None,
+    ) -> dict:
+        """Turn a tracked Tracker into a stabiliser: its Output is the Input held still
+        (Match Move, Merge BG only)."""
+
+        return fusion_tracker_stabilize_setup(
+            node_name, position=position, rotation=rotation, scaling=scaling, reference=reference,
+            reference_frame=reference_frame,
+        )
+
+    @server.tool()
+    def fusion_planar_tracker_create_tool(
+        source_node: str | None = None,
+        region: list | None = None,
+        name: str | None = None,
+        motion_type: str = "perspective",
+        reference_frame: float | None = None,
+        x: float | None = None,
+        y: float | None = None,
+    ) -> dict:
+        """Create a Planar Tracker (TrackerType Point) on source_node with an optional region
+        polygon [{x, y}] in 0..1 image coordinates. The input must cover the whole frame and
+        stay put (footage does; a moving Transform does not)."""
+
+        return fusion_planar_tracker_create(
+            source_node=source_node, region=region, name=name, motion_type=motion_type,
+            reference_frame=reference_frame, x=x, y=y,
+        )
+
+    @server.tool()
+    def fusion_planar_tracker_set_region_tool(
+        node_name: str, points: list, frame: float | None = None, replace: bool = False
+    ) -> dict:
+        """Set a Planar Tracker's region polygon [{x, y}] (0..1 image coordinates) at the
+        reference frame."""
+
+        return fusion_planar_tracker_set_region(node_name, points, frame=frame, replace=replace)
+
+    @server.tool()
+    def fusion_planar_tracker_run_tool(
+        node_name: str,
+        direction: str = "to_end",
+        start_frame: float | None = None,
+        confirm: bool = False,
+        wait: bool = True,
+        timeout_s: float = 120.0,
+        allow_risky: bool = False,
+    ) -> dict:
+        """Track a Planar Tracker (to_end / to_start / bidirectional / next / previous) as a
+        job; needs a region, Track mode and confirm=true."""
+
+        return fusion_planar_tracker_run(
+            node_name, direction=direction, start_frame=start_frame, confirm=confirm, wait=wait,
+            timeout_s=timeout_s, allow_risky=allow_risky,
+        )
+
+    @server.tool()
+    def fusion_planar_tracker_set_mode_tool(
+        node_name: str,
+        mode: str,
+        steady_frame: float | None = None,
+        invert_steady: bool | None = None,
+        corner_pin_image: str | None = None,
+        corner_pin_corners: dict | None = None,
+        corner_pin_mapping: str | None = None,
+        replace: bool = False,
+    ) -> dict:
+        """Planar Tracker mode: track / steady (plane held still) / corner_pin (pin
+        corner_pin_image; corners {top_left: [x, y], ...} at the reference frame)."""
+
+        return fusion_planar_tracker_set_mode(
+            node_name, mode, steady_frame=steady_frame, invert_steady=invert_steady,
+            corner_pin_image=corner_pin_image, corner_pin_corners=corner_pin_corners,
+            corner_pin_mapping=corner_pin_mapping, replace=replace,
+        )
+
+    @server.tool()
+    def fusion_planar_tracker_create_planar_transform_tool(
+        tracker_node: str,
+        input_node: str | None = None,
+        name: str | None = None,
+        x: float | None = None,
+        y: float | None = None,
+    ) -> dict:
+        """Add a PlanarTransform that moves input_node with the tracked plane (shares the
+        tracker's Track spline)."""
+
+        return fusion_planar_tracker_create_planar_transform(tracker_node, input_node=input_node, name=name, x=x, y=y)
+
+    @server.tool()
+    def fusion_planar_tracker_get_track_data_tool(
+        node_name: str, start_frame: float | None = None, end_frame: float | None = None
+    ) -> dict:
+        """Read a Planar Tracker's track as per-frame 3x3 homographies (normalised image
+        coordinates; to_reference and from_reference)."""
+
+        return fusion_planar_tracker_get_track_data(node_name, start_frame=start_frame, end_frame=end_frame)
+
+    @server.tool()
+    def fusion_planar_tracker_set_track_data_tool(
+        node_name: str, frames: list, reference_frame: float | None = None, replace: bool = False
+    ) -> dict:
+        """Write a Planar Tracker's track from [{frame, to_reference | from_reference}] 3x3
+        homographies; replace=true overwrites existing data."""
+
+        return fusion_planar_tracker_set_track_data(node_name, frames, reference_frame=reference_frame, replace=replace)
 
     return server
 

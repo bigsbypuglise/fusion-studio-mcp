@@ -46,6 +46,19 @@ def _preview_output(tool: Any, output_name: str | None) -> tuple[str | None, Any
     return None, None, {}
 
 
+def _restore_time(comp: Any, before: dict[str, Any]) -> None:
+    keys = ("COMPN_RenderStart", "COMPN_RenderEnd")
+    saved = {key: before[key] for key in keys if isinstance(before.get(key), (int, float))}
+    if saved and any(attrs_for(comp).get(key) != value for key, value in saved.items()):
+        safe_call(comp, "SetAttrs", saved)
+    current = before.get("COMPN_CurrentTime")
+    if isinstance(current, (int, float)) and attrs_for(comp).get("COMPN_CurrentTime") != current:
+        try:
+            comp.CurrentTime = current
+        except Exception:  # noqa: BLE001 - Fusion bridge can raise opaque errors
+            safe_call(comp, "SetAttrs", {"COMPN_CurrentTime": current})
+
+
 def fusion_render_preview_frame(
     node_name: str,
     frame: float | None = None,
@@ -100,7 +113,13 @@ def fusion_render_preview_frame(
             saver.SetInput("Clip", str(clip))
             saver.SetInput("OutputFormat", "PNGFormat")
             _connect_or_raise(saver.Input, source, "Saver")
-        rendered = quiet_render(comp, {"Start": at, "End": at, "Tool": saver, "Wait": True, "HiQ": True, "Force": True})
+        # comp.Render(Start, End) leaves the comp's render range and current time at the
+        # rendered frame (live 21.2); put them back so a preview changes nothing.
+        before = attrs_for(comp)
+        try:
+            rendered = quiet_render(comp, {"Start": at, "End": at, "Tool": saver, "Wait": True, "HiQ": True, "Force": True})
+        finally:
+            _restore_time(comp, before)
     except Exception as exc:  # noqa: BLE001 - Fusion bridge can raise opaque errors
         rendered = False
         warnings.append(f"{type(exc).__name__}: {exc}")

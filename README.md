@@ -23,6 +23,9 @@ This project starts conservatively: prove the Fusion connection first, then expo
 - v0.2.0 Phase 2 (2026-12-10): mask tools (create, shapes, keys, point edits, properties,
   MultiPoly, matte → BitmapMask, follow a Tracker or Planar Tracker), render-verified on Fusion
   Studio 21.2
+- v0.3.0 Phase 3 (2026-12-10): Tracker and Planar Tracker tools (pattern-point tracking, paths,
+  match move / stabilise / corner positioning, planar track, steady, corner pin, PlanarTransform,
+  track data), render-verified on Fusion Studio 21.2
 
 ## Requirements
 
@@ -599,8 +602,8 @@ the current frame.
 - `fusion_new_comp`, `fusion_open_comp`, `fusion_add_loader`, `fusion_probe_capabilities`.
 
 Known limits on Fusion Studio 21.2: an open Fusion dialog blocks scripting (the tools report it
-with its text instead of hanging); IntelliTrack, Planar Hybrid and Camera Tracker Solve are not yet
-safe to drive by script; Magic Mask, Planar, Camera and Surface Tracker need Fusion Studio.
+with its text instead of hanging); IntelliTrack, Planar Hybrid and Camera Tracker Solve are not
+safe to drive by script (the v0.3 tracking tools avoid the first two); Magic Mask, Planar, Camera and Surface Tracker need Fusion Studio.
 
 ## Masks (v0.2 Phase 2)
 
@@ -628,6 +631,43 @@ reads its result back (`max_point_error` must be below 1e-6).
 Limits: B-spline shapes between keys cannot be read from script (a linear estimate is returned and
 flagged); Trackers tracked by script with an IntelliTrack slot are refused for linking unless
 `allow_risky=true`, because that froze Fusion 21.2.
+
+## Tracking (v0.3 Phase 3)
+
+Coordinates are 0..1 image coordinates with the origin at the bottom left. Tracking replaces track
+data, so `*_run` tools need `confirm=true` and run as jobs (`wait=false` returns a job id for
+`fusion_get_job_status`). Writes that would replace a path or track data need `replace=true`.
+
+Point Tracker:
+
+- `fusion_tracker_create(points=[{x, y, pattern_width?, ..., pattern_frame?, path?}], source_node)`
+  makes a Tracker with classic pattern points only (never an IntelliTrack slot). `path` imports
+  an existing track, for example from an external tracker.
+- `fusion_tracker_add_point`, `fusion_tracker_run(direction="forward" | "reverse" |
+  "bidirectional")`, `fusion_tracker_get_path` (per frame, 0..1 and pixels),
+  `fusion_tracker_set_path`.
+- `fusion_tracker_set_operation(mode, foreground_node, merge, corners, ...)`: `match_move`,
+  `corner_positioning` or `perspective_positioning`; `corners` maps `top_left`... to point numbers.
+- `fusion_tracker_stabilize_setup`: the Tracker's Output becomes the stabilised input.
+- `fusion_tracker_link_output(tracker, target, input, output="steady_position")` drives a Point or
+  Number input (`unsteady_position`, `steady_angle`, `steady_size`, per-point `position`, ...).
+
+Planar Tracker:
+
+- `fusion_planar_tracker_create(source_node, region=[{x, y}, ...])`, `_set_region`, `_run`.
+  The input must cover the whole frame and stay put, as footage does. A texture moved by a
+  Transform, or a CornerPositioner's output on its own, tracks as no motion.
+- `fusion_planar_tracker_set_mode(mode="track" | "steady" | "corner_pin", ...)`: steady holds the
+  plane still; corner pin pins `corner_pin_image` at corners given at the reference frame.
+- `fusion_planar_tracker_create_planar_transform(tracker, input_node)`: moves an image with the
+  plane. It shares the tracker's track, so re-tracking updates it.
+- `fusion_planar_tracker_get_track_data` / `_set_track_data`: per-frame 3x3 homographies in
+  normalised coordinates (`to_reference` maps a point at that frame to the reference frame).
+
+Limits on Fusion Studio 21.2: Planar Stabilize mode is not offered (it needs Compute
+Stabilization, not verified from scripts); IntelliTrack slots are never created and are refused
+for tracking; a path can be rewritten only where one exists (`fusion_tracker_create` with
+`path` covers new points).
 
 ## Testing
 
@@ -682,7 +722,7 @@ cycles wrote EXR files successfully.
 
 ## Versioning
 
-The project uses semantic versioning. The current release is `0.2.0`: v0.1 control (guarded
-editing, graph building, diagnostics, graph export, Saver-targeted rendering) plus the v0.2
-settings, button/job, preview-render and mask tools. Reserve `1.0.0` for broader production
+The project uses semantic versioning. The current release is `0.3.0`: v0.1 control (guarded
+editing, graph building, diagnostics, graph export, Saver-targeted rendering), the v0.2
+settings, button/job, preview-render and mask tools, and the v0.3 Tracker and Planar Tracker tools. Reserve `1.0.0` for broader production
 confidence across more Fusion/Resolve versions and larger real-world comps.
