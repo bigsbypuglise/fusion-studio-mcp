@@ -200,6 +200,21 @@ macOS setup is live-tested with Fusion Studio 21.0.2 at
 `scripts/setup_local.ps1`, but still requires clean-machine Windows validation before it should be
 described as live-tested.
 
+## Mask / Tracker Discovery Probe (v0.2 Phase 0)
+
+Needs a running Fusion Studio. Creates a few disposable comps and renders single PNG frames to a
+temporary folder.
+
+```powershell
+$env:FUSION_SCRIPT_LIB = "C:\Program Files\Blackmagic Design\Fusion 21"
+.venv\Scripts\python.exe scripts\probe_masks_trackers.py
+```
+
+- `--case <name>` runs one case; `--include-risky` adds the IntelliTrack and Camera Tracker Solve
+  cases, which are known to wedge Fusion until it is restarted.
+- The report goes to `logs/probe_<date>.json`. A case that times out is reported as `timeout`, or
+  `blocked_by_dialog` with the dialog window titles, and the run stops there.
+
 ## Production Safety
 
 Do not run future write-operation tests on an important comp. Use a new disposable composition and save test outputs under `examples/` or `deliverables/test-renders/`.
