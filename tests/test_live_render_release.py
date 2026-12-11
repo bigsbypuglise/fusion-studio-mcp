@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import tempfile
 import time
 from pathlib import Path
 
@@ -17,6 +18,8 @@ from fusion_mcp.tools.render import (
 )
 
 
+TMP = tempfile.gettempdir().replace("\\", "/")
+
 pytestmark = pytest.mark.skipif(
     os.environ.get("RUN_FUSION_LIVE_TESTS") != "1",
     reason="Live Fusion render tests create files under /tmp and edit the active disposable comp.",
@@ -29,7 +32,7 @@ def test_live_render_validation_export_and_rebuild() -> None:
     assert fusion.NewComp(False, True, False)
 
     suffix = str(int(time.time()))
-    out_dir = Path(f"/tmp/fusionmcp_release_{suffix}")
+    out_dir = Path(f"{TMP}/fusionmcp_release_{suffix}")
     out_dir.mkdir(exist_ok=True)
     clip = str(out_dir / "render.exr")
     for path in out_dir.glob("render*"):
@@ -68,14 +71,14 @@ def test_live_render_validation_export_and_rebuild() -> None:
     assert invalid_range["success"] is False
     assert invalid_range["error_code"] == "INVALID_RENDER_RANGE"
 
-    missing_folder = fusion_set_saver_settings(saver, {"Clip": f"/tmp/fusionmcp_missing_{suffix}/out.exr"})
+    missing_folder = fusion_set_saver_settings(saver, {"Clip": f"{TMP}/fusionmcp_missing_{suffix}/out.exr"})
     assert missing_folder["success"] is True
     missing_validation = fusion_validate_render(saver)
     assert missing_validation["success"] is False
     assert any(issue["error_code"] == "OUTPUT_DIRECTORY_MISSING" for issue in missing_validation["errors"])
 
     disconnected = fusion_create_graph(
-        nodes=[{"id": "saver", "tool_id": "Saver", "name": f"FMC_Render_Disconnected_{suffix}", "settings": {"Clip": f"/tmp/fusionmcp_disconnected_{suffix}.exr"}}],
+        nodes=[{"id": "saver", "tool_id": "Saver", "name": f"FMC_Render_Disconnected_{suffix}", "settings": {"Clip": f"{TMP}/fusionmcp_disconnected_{suffix}.exr"}}],
         connections=[],
     )
     assert disconnected["success"] is True
@@ -92,7 +95,7 @@ def test_live_render_validation_export_and_rebuild() -> None:
     assert exported["graph"]["schema_version"] == "fusionmcp.graph.v1"
     assert len(exported["graph"]["connections"]) == 1
 
-    rebuild_out_dir = Path(f"/tmp/fusionmcp_release_rebuild_{suffix}")
+    rebuild_out_dir = Path(f"{TMP}/fusionmcp_release_rebuild_{suffix}")
     rebuild_out_dir.mkdir(exist_ok=True)
     rebuild_clip = str(rebuild_out_dir / "render.exr")
     rebuilt_nodes = []

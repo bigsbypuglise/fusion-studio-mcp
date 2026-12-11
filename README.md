@@ -18,6 +18,8 @@ This project starts conservatively: prove the Fusion connection first, then expo
 - Composition controls plus transactional graph and batch tools implemented
 - Render validation, Saver settings, diagnostics, tool catalog/schema, and graph export tools implemented
 - Live editing validation passed against disposable `Composition1`
+- v0.2 Phase 1 (2026-12-10): settings, mask, link, button/job, preview-render and comp/Loader tools,
+  live-tested on Windows with Fusion Studio 21.2
 
 ## Requirements
 
@@ -576,6 +578,26 @@ Live-confirmed examples:
 
 Bad expressions are rejected when Fusion accepts the expression string but it evaluates to `None` at
 the current frame.
+
+## Masks, Tracking And Settings (v0.2 Phase 1)
+
+- `fusion_get_tool_settings` / `fusion_apply_tool_settings` / `fusion_paste_settings` read and
+  write a tool's full settings table. This is how polygon points and Magic Mask strokes are set.
+  Partial tables only change the inputs they name.
+- `fusion_connect_mask(mask, target, paint_mode=...)` chains masks; `paint_mode` (for example
+  `Subtract`) is set on the receiving mask.
+- `fusion_link_input(target, input, source, output)` drives a Point or Number input from another
+  tool, such as `Transform.Center` from `Tracker1.SteadyPosition`.
+- `fusion_list_buttons` / `fusion_press_button` press allow-listed buttons (Track Forward, Add
+  Tracker, ...). Track presses need `confirm=true` and return a job; follow it with
+  `fusion_get_job_status` and stop it with `fusion_cancel_job`.
+- `fusion_render_preview_frame(node, frame)` renders one frame to PNG and reports channel stats
+  and alpha coverage, so results can be checked by rendering.
+- `fusion_new_comp`, `fusion_open_comp`, `fusion_add_loader`, `fusion_probe_capabilities`.
+
+Known limits on Fusion Studio 21.2: an open Fusion dialog blocks scripting (the tools report it
+with its text instead of hanging); IntelliTrack, Planar Hybrid and Camera Tracker Solve are not yet
+safe to drive by script; Magic Mask, Planar, Camera and Surface Tracker need Fusion Studio.
 
 ## Testing
 

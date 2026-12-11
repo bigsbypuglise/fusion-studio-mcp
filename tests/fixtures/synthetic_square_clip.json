@@ -1,0 +1,237 @@
+{
+ "Tools": {
+  "Path1": {
+   "CtrlWZoom": false,
+   "DrawMode": "InsertAndModify",
+   "Inputs": {
+    "Displacement": {
+     "Source": "Value",
+     "SourceOp": "Path1Displacement",
+     "__ctor": "Input"
+    },
+    "PolyLine": {
+     "Value": {
+      "Points": {
+       "1": {
+        "Linear": true,
+        "LockY": true,
+        "RX": 0.13333333333333333,
+        "RY": 0.06666666666666667,
+        "X": -0.2,
+        "Y": -0.09999999999999999,
+        "__flags": 256
+       },
+       "2": {
+        "LX": -0.13333333333333333,
+        "LY": -0.06666666666666667,
+        "Linear": true,
+        "LockY": true,
+        "X": 0.19999999999999996,
+        "Y": 0.09999999999999999,
+        "__flags": 256
+       }
+      },
+      "__ctor": "Polyline"
+     },
+     "__ctor": "Input"
+    }
+   },
+   "__ctor": "Path"
+  },
+  "Path1Displacement": {
+   "CtrlWZoom": false,
+   "KeyFrames": {
+    "0.0": {
+     "1": 0.0,
+     "Flags": {
+      "LockedY": true,
+      "__flags": 256
+     },
+     "RH": {
+      "1": 6.666666666666667,
+      "2": 0.3333333333333333,
+      "__flags": 256
+     },
+     "__flags": 256
+    },
+    "20.0": {
+     "1": 1.0,
+     "Flags": {
+      "Linear": true,
+      "LockedY": true,
+      "__flags": 256
+     },
+     "LH": {
+      "1": 13.333333333333334,
+      "2": 0.6666666666666666,
+      "__flags": 256
+     },
+     "__flags": 256
+    }
+   },
+   "NameSet": true,
+   "SplineColor": {
+    "Blue": 255,
+    "Green": 0,
+    "Red": 255,
+    "__flags": 256
+   },
+   "__ctor": "BezierSpline"
+  },
+  "Syn_Black": {
+   "Inputs": {
+    "Gamut.SLogVersion": {
+     "Value": {
+      "1": "SLog2",
+      "__ctor": "FuID",
+      "__flags": 256
+     },
+     "__ctor": "Input",
+     "__flags": 256
+    },
+    "GlobalOut": {
+     "Value": 20.0,
+     "__ctor": "Input",
+     "__flags": 256
+    },
+    "Height": {
+     "Value": 1080.0,
+     "__ctor": "Input",
+     "__flags": 256
+    },
+    "Width": {
+     "Value": 1920.0,
+     "__ctor": "Input",
+     "__flags": 256
+    }
+   },
+   "__ctor": "Background"
+  },
+  "Syn_Merge": {
+   "Inputs": {
+    "Background": {
+     "Source": "Output",
+     "SourceOp": "Syn_Black",
+     "__ctor": "Input"
+    },
+    "Foreground": {
+     "Source": "Output",
+     "SourceOp": "Syn_White",
+     "__ctor": "Input"
+    },
+    "PerformDepthMerge": {
+     "Value": 0.0,
+     "__ctor": "Input",
+     "__flags": 256
+    }
+   },
+   "__ctor": "Merge"
+  },
+  "Syn_Rect": {
+   "Inputs": {
+    "Center": {
+     "Source": "Position",
+     "SourceOp": "Path1",
+     "__ctor": "Input"
+    },
+    "ClippingMode": {
+     "Value": {
+      "1": "None",
+      "__ctor": "FuID",
+      "__flags": 256
+     },
+     "__ctor": "Input",
+     "__flags": 256
+    },
+    "Filter": {
+     "Value": {
+      "1": "Fast Gaussian",
+      "__ctor": "FuID",
+      "__flags": 256
+     },
+     "__ctor": "Input",
+     "__flags": 256
+    },
+    "Height": {
+     "Value": 0.14222222222222222,
+     "__ctor": "Input",
+     "__flags": 256
+    },
+    "MaskHeight": {
+     "Value": 1080.0,
+     "__ctor": "Input",
+     "__flags": 256
+    },
+    "MaskWidth": {
+     "Value": 1920.0,
+     "__ctor": "Input",
+     "__flags": 256
+    },
+    "PixelAspect": {
+     "Value": {
+      "1": 1.0,
+      "2": 1.0,
+      "__flags": 256
+     },
+     "__ctor": "Input",
+     "__flags": 256
+    },
+    "Width": {
+     "Value": 0.08,
+     "__ctor": "Input",
+     "__flags": 256
+    }
+   },
+   "__ctor": "RectangleMask"
+  },
+  "Syn_White": {
+   "Inputs": {
+    "EffectMask": {
+     "Source": "Mask",
+     "SourceOp": "Syn_Rect",
+     "__ctor": "Input"
+    },
+    "Gamut.SLogVersion": {
+     "Value": {
+      "1": "SLog2",
+      "__ctor": "FuID",
+      "__flags": 256
+     },
+     "__ctor": "Input",
+     "__flags": 256
+    },
+    "GlobalOut": {
+     "Value": 20.0,
+     "__ctor": "Input",
+     "__flags": 256
+    },
+    "Height": {
+     "Value": 1080.0,
+     "__ctor": "Input",
+     "__flags": 256
+    },
+    "TopLeftBlue": {
+     "Value": 1.0,
+     "__ctor": "Input",
+     "__flags": 256
+    },
+    "TopLeftGreen": {
+     "Value": 1.0,
+     "__ctor": "Input",
+     "__flags": 256
+    },
+    "TopLeftRed": {
+     "Value": 1.0,
+     "__ctor": "Input",
+     "__flags": 256
+    },
+    "Width": {
+     "Value": 1920.0,
+     "__ctor": "Input",
+     "__flags": 256
+    }
+   },
+   "__ctor": "Background"
+  }
+ }
+}

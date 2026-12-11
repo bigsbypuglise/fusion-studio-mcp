@@ -58,6 +58,25 @@ from .tools.graph_schema import (
     fusion_export_graph,
     fusion_validate_graph_request,
 )
+from .tools.buttons import (
+    fusion_cancel_job,
+    fusion_get_job_status,
+    fusion_list_buttons,
+    fusion_press_button,
+)
+from .tools.comps import (
+    fusion_add_loader,
+    fusion_new_comp,
+    fusion_open_comp,
+    fusion_probe_capabilities,
+)
+from .tools.links import fusion_connect_mask, fusion_link_input
+from .tools.preview import fusion_render_preview_frame
+from .tools.settings import (
+    fusion_apply_tool_settings,
+    fusion_get_tool_settings,
+    fusion_paste_settings,
+)
 from .tools.render import (
     fusion_abort_render,
     fusion_get_render_status,
@@ -395,6 +414,147 @@ def build_server():
         """Validate a graph schema without modifying Fusion."""
 
         return fusion_validate_graph_request(nodes, connections, comp_settings=comp_settings)
+
+    # --- v0.2 Phase 1 foundations -------------------------------------------------
+
+    @server.tool()
+    def fusion_probe_capabilities_tool() -> dict:
+        """Report Fusion version, Studio-only tool availability, dialog detection and the
+        known mask/tracker capability table (scriptable, settings-only, recipe, unverified)."""
+
+        return fusion_probe_capabilities()
+
+    @server.tool()
+    def fusion_new_comp_tool(start_frame: int = 0, end_frame: int = 100) -> dict:
+        """Create a new composition with a frame range and make it active."""
+
+        return fusion_new_comp(start_frame, end_frame)
+
+    @server.tool()
+    def fusion_open_comp_tool(path: str) -> dict:
+        """Open an existing .comp file and report Loaders pointing to missing media."""
+
+        return fusion_open_comp(path)
+
+    @server.tool()
+    def fusion_add_loader_tool(
+        path: str, name: str | None = None, x: float | None = None, y: float | None = None
+    ) -> dict:
+        """Add a Loader for an existing image/movie file and report its clip metadata."""
+
+        return fusion_add_loader(path, name=name, x=x, y=y)
+
+    @server.tool()
+    def fusion_get_tool_settings_tool(node_name: str, include_animation: bool = True) -> dict:
+        """Return a node's full settings table (as SaveSettings / .setting files), incl. its
+        modifiers when include_animation is true. Table keys are strings for JSON."""
+
+        return fusion_get_tool_settings(node_name, include_animation)
+
+    @server.tool()
+    def fusion_apply_tool_settings_tool(
+        node_name: str, settings: dict, replace: bool = False, dry_run: bool = False
+    ) -> dict:
+        """Apply a settings table to an existing node with LoadSettings. Updates existing
+        modifiers only; replace=true is needed to change animated or linked inputs."""
+
+        return fusion_apply_tool_settings(node_name, settings, replace=replace, dry_run=dry_run)
+
+    @server.tool()
+    def fusion_paste_settings_tool(settings: dict, dry_run: bool = False) -> dict:
+        """Create new nodes and modifiers from a settings table (comp.Paste). The route for
+        tracker path import and Magic Mask strokes. Never modifies existing nodes."""
+
+        return fusion_paste_settings(settings, dry_run=dry_run)
+
+    @server.tool()
+    def fusion_connect_mask_tool(
+        mask_node: str,
+        target_node: str,
+        target_input: str = "EffectMask",
+        paint_mode: str | None = None,
+        replace: bool = False,
+    ) -> dict:
+        """Connect a mask node's Mask output to a Mask input (EffectMask, GarbageMatte,
+        or another mask's EffectMask for chains). For chains, paint_mode is set on the
+        target mask: target "Subtract" gives mask_node minus target."""
+
+        return fusion_connect_mask(mask_node, target_node, target_input, paint_mode=paint_mode, replace=replace)
+
+    @server.tool()
+    def fusion_link_input_tool(
+        target_node: str,
+        target_input: str,
+        source_node: str,
+        source_output: str,
+        replace: bool = False,
+        allow_risky: bool = False,
+    ) -> dict:
+        """Drive a Point/Number input from another node's Point/Number output, e.g.
+        Transform.Center from Tracker1.SteadyPosition. Refuses tracked Trackers that
+        still have an IntelliTrack slot (froze Fusion 21.2) unless allow_risky=true."""
+
+        return fusion_link_input(
+            target_node, target_input, source_node, source_output, replace=replace, allow_risky=allow_risky
+        )
+
+    @server.tool()
+    def fusion_list_buttons_tool(node_name: str) -> dict:
+        """List a node's buttons and which ones the allow-list lets fusion_press_button press."""
+
+        return fusion_list_buttons(node_name)
+
+    @server.tool()
+    def fusion_press_button_tool(
+        node_name: str,
+        button_id: str,
+        at_time: float | None = None,
+        confirm: bool = False,
+        wait: bool = False,
+        timeout_s: float = 120.0,
+        allow_risky: bool = False,
+    ) -> dict:
+        """Press an allow-listed button (TrackForward, AddPointTracker, ...). Tracking and
+        destructive buttons need confirm=true; tracking returns a job_id to poll."""
+
+        return fusion_press_button(
+            node_name,
+            button_id,
+            at_time=at_time,
+            confirm=confirm,
+            wait=wait,
+            timeout_s=timeout_s,
+            allow_risky=allow_risky,
+        )
+
+    @server.tool()
+    def fusion_get_job_status_tool(job_id: str, wait: bool = False, timeout_s: float = 120.0) -> dict:
+        """Poll a tracking job; wait=true blocks until it ends or timeout_s passes."""
+
+        return fusion_get_job_status(job_id, wait=wait, timeout_s=timeout_s)
+
+    @server.tool()
+    def fusion_cancel_job_tool(job_id: str) -> dict:
+        """Stop a running tracking job (StopTracking, then AbortRender if needed)."""
+
+        return fusion_cancel_job(job_id)
+
+    @server.tool()
+    def fusion_render_preview_frame_tool(
+        node_name: str,
+        frame: float | None = None,
+        output_name: str | None = None,
+        include_image: bool = False,
+    ):
+        """Render one frame of a node (Image or Mask output) to PNG and return channel stats.
+        include_image=true also returns the picture."""
+
+        result = fusion_render_preview_frame(node_name, frame=frame, output_name=output_name)
+        if include_image and result.get("success"):
+            from mcp.server.fastmcp import Image
+
+            return [result, Image(path=result["path"])]
+        return result
 
     return server
 

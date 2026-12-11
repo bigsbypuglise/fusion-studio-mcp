@@ -8,7 +8,7 @@ from typing import Any
 
 from fusion_mcp.errors import failure
 from fusion_mcp.fusion_connection import attrs_for, composition_summary, plain_value, safe_call
-from fusion_mcp.safety import composition_edit_scope
+from fusion_mcp.safety import composition_edit_scope, quiet_render
 from fusion_mcp.tools.editing import (
     _active_comp,
     _coerce_input_value,
@@ -531,7 +531,7 @@ def _canonical_saver_render_transaction(comp: Any, saver_tool: Any, start: float
         "clip": plain_value(clip),
         "render_args": {key: (repr(value) if key == "Tool" else plain_value(value)) for key, value in render_args.items()},
     }
-    result = safe_call(comp, "Render", render_args)
+    result = quiet_render(comp, render_args)
     generated = _wait_for_outputs_for_clip(clip) if isinstance(clip, str) and clip else []
     trace["comp_locked_after"] = plain_value(safe_call(comp, "GetAttrs", "COMPB_Locked"))
     trace["generated_outputs"] = generated
@@ -551,13 +551,13 @@ def _call_render(comp: Any, start: float, end: float, target_tool: Any | None = 
     options = {"Start": start, "End": end, "HiQ": True, "MotionBlur": True, "Proxy": False, "Force": True, "Wait": True}
     if target_tool is not None:
         options["Tool"] = target_tool
-    result = safe_call(comp, "Render", options)
+    result = quiet_render(comp, options)
     if result is not None:
         return result
-    result = safe_call(comp, "Render", start, end)
+    result = quiet_render(comp, start, end)
     if result is not None:
         return result
-    return safe_call(comp, "Render")
+    return quiet_render(comp)
 
 
 def _clip_for_saver(comp: Any, saver_node: str | None) -> str | None:

@@ -42,3 +42,34 @@ def composition_edit_scope(comp: Any, label: str, *, dry_run: bool = False) -> I
                 comp.Unlock()
             except Exception as exc:  # noqa: BLE001 - Fusion bridge can raise opaque errors
                 state["cleanup_errors"].append(f"Unlock failed: {type(exc).__name__}: {exc}")
+
+
+def quiet_call(comp: Any, method: str, *args: Any) -> Any:
+    """Call ``comp.<method>(*args)`` with the comp locked, so Fusion shows no message box.
+
+    Unlocked, a scripted render ends with a "Render completed!" message box that stays
+    open until a person clicks OK (Fusion Studio 21.2). With ``comp.Lock()`` held the
+    render still runs and no message box appears (live-confirmed for Render). Lock does
+    NOT suppress the "WARNING! Render did not complete!" box after an abort.
+    Returns None instead of raising when the bridge call fails, like ``safe_call``.
+    """
+
+    locked = False
+    try:
+        comp.Lock()
+        locked = True
+        return getattr(comp, method)(*args)
+    except Exception:  # noqa: BLE001 - Fusion bridge can raise opaque errors
+        return None
+    finally:
+        if locked:
+            try:
+                comp.Unlock()
+            except Exception:  # noqa: BLE001
+                pass
+
+
+def quiet_render(comp: Any, *args: Any) -> Any:
+    """``comp.Render(*args)`` without the "Render completed!" message box."""
+
+    return quiet_call(comp, "Render", *args)

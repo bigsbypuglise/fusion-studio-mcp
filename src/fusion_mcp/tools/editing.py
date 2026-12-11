@@ -120,6 +120,11 @@ def _find_input(tool: Any, input_name: str) -> tuple[str | None, Any | None, dic
 
     if len(matches) == 1:
         return matches[0]
+    # A display label can repeat another socket's id (mask tools show "MaskWidth" as
+    # "Width"); an exact id match wins over label matches.
+    exact = [match for match in matches if match[0] == input_name]
+    if len(exact) == 1:
+        return exact[0]
     if len(matches) > 1:
         return None, None, {"ambiguous_matches": [match[0] for match in matches]}
     return None, None, {}
