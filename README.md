@@ -20,6 +20,9 @@ This project starts conservatively: prove the Fusion connection first, then expo
 - Live editing validation passed against disposable `Composition1`
 - v0.2 Phase 1 (2026-12-10): settings, mask, link, button/job, preview-render and comp/Loader tools,
   live-tested on Windows with Fusion Studio 21.2
+- v0.2.0 Phase 2 (2026-12-10): mask tools (create, shapes, keys, point edits, properties,
+  MultiPoly, matte → BitmapMask, follow a Tracker or Planar Tracker), render-verified on Fusion
+  Studio 21.2
 
 ## Requirements
 
@@ -599,6 +602,33 @@ Known limits on Fusion Studio 21.2: an open Fusion dialog blocks scripting (the 
 with its text instead of hanging); IntelliTrack, Planar Hybrid and Camera Tracker Solve are not yet
 safe to drive by script; Magic Mask, Planar, Camera and Surface Tracker need Fusion Studio.
 
+## Masks (v0.2 Phase 2)
+
+Each write is one undo step, refuses to overwrite a shape, key or link unless `replace=true`, and
+reads its result back (`max_point_error` must be below 1e-6).
+
+- `fusion_create_mask(mask_type, ...)`: polygon, bspline, ellipse, rectangle, triangle, multipoly,
+  bitmap, wand or ranges, with its shape, properties and wiring (`attach_to` a node's
+  `EffectMask`, `combine_with` another mask, `image_source`). Rolls back on failure.
+- `fusion_get_mask_shape` / `fusion_set_mask_shape`: points at a frame, static or keyed.
+  `space="shape"` is Fusion's own (relative to Center, X a fraction of width, Y of height);
+  `space="image"` is 0..1 from the bottom-left.
+- `fusion_animate_mask(node, keys=[{frame, points}])`: several keys in one step; every key needs
+  the same point count (`POINT_COUNT_MISMATCH`).
+- `fusion_edit_mask_points(node, ops)`: `move`, `insert`, `delete`, `set_handles` (0-based); on an
+  animated shape, inserts and deletes apply to every key.
+- `fusion_set_mask_properties`: soft edge, border, invert, level, paint mode, channel and so on;
+  animated inputs are refused.
+- `fusion_multipoly_add_shape`: adds a MultiPoly sub-shape with its own paint mode.
+- `fusion_attach_mask_to_track`: a Tracker drives the mask's Center from `UnsteadyPosition`
+  (an expression keeps its offset); a Planar Tracker gets a PlanarTransform inserted after the mask.
+- `fusion_mask_from_matte_sequence`: a matte file (via a Loader) or image node into a BitmapMask,
+  the route for external segmentation mattes.
+
+Limits: B-spline shapes between keys cannot be read from script (a linear estimate is returned and
+flagged); Trackers tracked by script with an IntelliTrack slot are refused for linking unless
+`allow_risky=true`, because that froze Fusion 21.2.
+
 ## Testing
 
 Run unit tests and lint:
@@ -652,7 +682,7 @@ cycles wrote EXR files successfully.
 
 ## Versioning
 
-The project uses semantic versioning. The current patch release is `0.1.1`: local Fusion Studio MCP
-control with guarded editing, graph building, diagnostics, graph export, confirmed Saver-targeted
-rendering, and macOS clean-machine acceptance notes. Reserve `1.0.0` for broader production
+The project uses semantic versioning. The current release is `0.2.0`: v0.1 control (guarded
+editing, graph building, diagnostics, graph export, Saver-targeted rendering) plus the v0.2
+settings, button/job, preview-render and mask tools. Reserve `1.0.0` for broader production
 confidence across more Fusion/Resolve versions and larger real-world comps.

@@ -232,6 +232,90 @@ Machine: Windows 11 x64, standalone Fusion Studio **21.2** (`FUSIONS_Version`), 
   IntelliTrack slot tracks only after a viewer has shown it, and its track job ended with
   "Render did not complete"; Phase 3 looks into both. `fusion_link_input` refuses this case.
 
+## Confirmed Fusion 21.2 Behavior (v0.2 Phase 2, masks): 2026-12-10
+
+All checked by rendering (`fusion_render_preview_frame` alpha coverage and centroid), not by
+read-back alone. Live tests: `tests/test_live_masks.py`.
+
+Polygon (`PolylineMask`) and MultiPoly shapes:
+
+- A static shape's `GetInput("Polyline")` is a plain dict: `{1: {X, Y, LX, LY, RX, RY}, ...,
+  "Closed": True}`. `tool.Polyline[f]` returns the shape at any frame, interpolated between keys.
+- Handles (`LX/LY/RX/RY`) are offsets from their point. A 4-point circle with r = 0.2 and handle
+  length 0.5523·r covered 0.125669 vs πr² = 0.125664.
+- Points are relative to `Center` and scaled by `Size` (Center 0.95 clipped the shape as expected;
+  Size 2 gave 4x the area). An open shape (`Closed = False`) renders nothing unless `BorderWidth > 0`.
+- `GetKeyFrames()` on the polyline's BezierSpline returns a garbled table (frames plus a leaked
+  `Value`). Read keys from `SaveSettings` instead: the modifier's `KeyFrames` is
+  `{frame: {1: key ordinal, Flags: {Linear, LockedY}, Value: {__ctor: "Polyline", Closed, Points}}}`.
+- `AddModifier("Polyline", "BezierSpline")` on a static shape seeds a key at the comp's current
+  time with the static shape. The MCP sets the current time to the first requested frame first and
+  deletes the seed key when it is not wanted (`modifier.DeleteKeyFrames(frame)` works).
+- Disconnecting the spline (`Polyline.ConnectTo()`) keeps the current shape as the static value.
+- Fusion accepts a key with a different point count and then interpolates garbage; the MCP refuses
+  it (`POINT_COUNT_MISMATCH`).
+- Polygon inputs: `Center`, `Size`, `X/Y/ZRotation` (no `Angle`). The display name `Width` belongs to
+  `MaskWidth`, so property lookups match input ids only.
+- MultiPoly: `SetInput("PolyMask1.Polyline", dict)` sets the first shape; `SetInput("AddPolygon", 1, t)`
+  adds `PolyMask2.*` inputs; per-shape `PolyMaskN.PaintMode = "Subtract"` cuts the earlier shapes
+  (0.08 → 0.07). Keyed sub-shapes work through `AddModifier("PolyMask1.Polyline", "BezierSpline")`
+  and item assignment, and now survive a settings round trip (only the modifier is renamed). This
+  resolves the Phase 0 MultiPoly round-trip question.
+
+B-spline (`BSplineMask`):
+
+- Arrives with a BezierSpline and one empty `BSplinePolyline` key at frame 0. Shape values read
+  back as opaque objects through both `GetInput` and item access, and `b.Polyline[0] = dict`
+  stores an empty shape.
+- Keyed shapes work by editing the existing modifier's `KeyFrames` in `SaveSettings` and loading
+  them back: `Value = {__ctor: "BSplinePolyline", Closed, Order: 4, Type: "Tensioned", Points:
+  {i: {X, Y}}}`, key ordinals 0..n-1 in time order. `LoadSettings` renames the modifier.
+- Static shapes: disconnect the spline, then `LoadSettings` with the `Value` on the input.
+  Control points of a ±0.2 square cover 0.108461 (the curve stays inside its control polygon).
+- Shapes between B-spline keys cannot be read from script; `fusion_get_mask_shape` returns a
+  linear estimate and says so.
+
+Other masks:
+
+- Ellipse/Rectangle: `Center`, `Width`, `Height`, `Angle` (+ `CornerRadius`). An Ellipse given only
+  `Width` keeps the default `Height`, so it is not a circle.
+- Triangle: `Point1..3` in image space.
+- BitmapMask: `Image` input, `Channel` (Red, Green, Blue, Alpha, Hue, Luminance, Saturation,
+  Coverage), `FitInput` (Crop, Stretch, Inside, Width, Height, Outside), `Low/High`,
+  `ClipBlack/White`; output `Mask`. A Loader of a rendered matte PNG gave the same coverage as the
+  source mask.
+- Chaining: a mask fed into another mask's `EffectMask` is the base; the receiving mask is applied
+  onto it by its `PaintMode` (`Subtract` = incoming minus receiving).
+
+Following tracks:
+
+- Tracker outputs: `Output`, `SteadyPosition`, `UnsteadyPosition`, `SteadyAxis`, `SteadySize`,
+  `UnsteadySize`, `SteadyAngle`, `UnsteadyAngle`, `PositionN`, `PerspectivePositionN`,
+  `PositionXN/YN`, `PerspectivePositionXN/YN`, `SteadyPositionN`, `UnsteadyPositionN`.
+- `UnsteadyPosition` = 0.5 + track − track(reference frame); it moves a mask with the tracked
+  feature (centroid 0.5 → 0.7 → 0.9 for a track 0.3 → 0.5 → 0.7). `SteadyPosition` is the inverse.
+- Tracker outputs do not evaluate without an image on `Tracker.Input` (the mask rendered full frame).
+- A pasted Tracker with a path (Phase 0 route) and an image on its input: linking a mask `Center`
+  to `UnsteadyPosition` did not freeze Fusion. The freeze guard still applies to Trackers that
+  were tracked by script with their IntelliTrack slot.
+- An expression keeps a mask's offset from the track:
+  `Point(Trk.UnsteadyPosition.X + -0.2, Trk.UnsteadyPosition.Y + -0.1)`.
+- Planar Tracker has only an image `Output`; its `Track` input is driven by a `<name>Track`
+  BezierSpline of `Matrix` values. `PlanarTransform.Track.ConnectTo(trackSpline.Value)` and
+  mask → `PlanarTransform.Input` → plate `EffectMask` moves the mask.
+- `Matrix.ToRef` is a column-major 4x4 that maps the current frame to the reference frame:
+  translation is elements 12/13, and a ToRef translation of (+0.2, +0.1) moved the mask by
+  (−0.2, −0.1). Elements 3/7 act as perspective terms.
+
+Fusion pitfall found while building this:
+
+- `comp.AddTool(id, -32768, -32768)` (auto-place) while a tool is active auto-wires the new tool:
+  a Background was merged with the active tool through a new Merge, and a Blur's `Input` was
+  connected to it. With explicit coordinates and no active tool, nothing is wired. The Phase 1
+  preview rig used auto-place and could chain stray Merges into the user's graph; it now clears
+  the active tool, places its rig at (−30000, −30000) and verifies its own connections
+  (`PREVIEW_RIG_FAILED` otherwise). `fusion_add_loader` and the new mask tools do the same.
+
 ### Not yet known (needs Anj or later phases)
 
 - Why IntelliTrack stalls under scripting.

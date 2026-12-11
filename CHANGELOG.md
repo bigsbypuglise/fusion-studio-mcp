@@ -1,6 +1,36 @@
 # Changelog
 
-## Unreleased - v0.2 Phase 1 (foundations) - 2026-12-10
+## 0.2.0 - 2026-12-10
+
+### Phase 2: masks
+
+New MCP tools (9, 68 in total), all render-verified on Fusion Studio 21.2:
+
+- `fusion_create_mask`: polygon, B-spline, ellipse, rectangle, triangle, MultiPoly, bitmap, wand
+  and ranges masks with shape, properties and wiring in one undo step; rolls back on failure.
+- `fusion_get_mask_shape`, `fusion_set_mask_shape`: static or keyed points, in Fusion's shape
+  space or 0..1 image space; ellipse/rectangle/triangle report their parameters.
+- `fusion_animate_mask`: several shape keys in one step; refuses mixed point counts.
+- `fusion_edit_mask_points`: move / insert / delete / set_handles; structural edits on an animated
+  shape apply to every key.
+- `fusion_set_mask_properties`: validated all-or-nothing property edits; animated inputs refused.
+- `fusion_multipoly_add_shape`: MultiPoly sub-shapes with their own paint mode.
+- `fusion_attach_mask_to_track`: Tracker (`UnsteadyPosition`, offset kept by expression, optional
+  angle/size) or Planar Tracker (PlanarTransform inserted after the mask).
+- `fusion_mask_from_matte_sequence`: matte file or image node into a BitmapMask.
+
+Error codes include `SHAPE_REPLACE_REQUIRED`, `KEYFRAME_EXISTS`, `POINT_COUNT_MISMATCH`,
+`IMAGE_SPACE_UNSUPPORTED`, `INPUT_ANIMATED` and `TRACKER_LINK_FREEZE_RISK`.
+
+Fixes:
+
+- `fusion_render_preview_frame` could wire its temporary rig into the user's graph: Fusion's
+  auto-placed `AddTool` connects new tools to the active tool. The rig is now added with no active
+  tool at a fixed far position, its connections are verified, and it is removed on failure
+  (`PREVIEW_RIG_FAILED`). `fusion_add_loader` no longer auto-wires either.
+- Preview stats now include the alpha centroid and bounding box.
+
+### Phase 1: foundations
 
 New MCP tools (16, 59 in total):
 

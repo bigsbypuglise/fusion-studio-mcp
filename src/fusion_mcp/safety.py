@@ -5,6 +5,8 @@ from __future__ import annotations
 from contextlib import contextmanager
 from typing import Any, Iterator
 
+from fusion_mcp.fusion_connection import safe_getattr
+
 
 @contextmanager
 def composition_edit_scope(comp: Any, label: str, *, dry_run: bool = False) -> Iterator[dict[str, Any]]:
@@ -42,6 +44,32 @@ def composition_edit_scope(comp: Any, label: str, *, dry_run: bool = False) -> I
                 comp.Unlock()
             except Exception as exc:  # noqa: BLE001 - Fusion bridge can raise opaque errors
                 state["cleanup_errors"].append(f"Unlock failed: {type(exc).__name__}: {exc}")
+
+
+def add_tool_detached(comp: Any, tool_id: str, x: float | None = None, y: float | None = None) -> Any:
+    """``comp.AddTool`` that never auto-wires the new tool into the existing graph.
+
+    With a tool active, Fusion Studio 21.2 treats ``AddTool(id, -32768, -32768)``
+    (its auto-place position) like a user adding a node: a new Background is
+    merged with the active tool through a new Merge, and a new Blur's Input is
+    connected to it. Clearing the active tool first stops that; it is restored
+    afterwards so the user's selection is unchanged. ``x``/``y`` None means
+    auto-place.
+    """
+
+    active = safe_getattr(comp, "ActiveTool")
+    try:
+        comp.SetActiveTool(None)
+    except Exception:  # noqa: BLE001 - fakes and old bridges may lack it
+        pass
+    try:
+        return comp.AddTool(tool_id, -32768 if x is None else x, -32768 if y is None else y)
+    finally:
+        if active is not None:
+            try:
+                comp.SetActiveTool(active)
+            except Exception:  # noqa: BLE001
+                pass
 
 
 def quiet_call(comp: Any, method: str, *args: Any) -> Any:

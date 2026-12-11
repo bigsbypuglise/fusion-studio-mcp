@@ -71,6 +71,19 @@ from .tools.comps import (
     fusion_probe_capabilities,
 )
 from .tools.links import fusion_connect_mask, fusion_link_input
+from .tools.mask_shapes import (
+    fusion_animate_mask,
+    fusion_edit_mask_points,
+    fusion_get_mask_shape,
+    fusion_set_mask_shape,
+)
+from .tools.masks import (
+    fusion_attach_mask_to_track,
+    fusion_create_mask,
+    fusion_mask_from_matte_sequence,
+    fusion_multipoly_add_shape,
+    fusion_set_mask_properties,
+)
 from .tools.preview import fusion_render_preview_frame
 from .tools.settings import (
     fusion_apply_tool_settings,
@@ -555,6 +568,183 @@ def build_server():
 
             return [result, Image(path=result["path"])]
         return result
+
+    # --- v0.2 Phase 2 masks --------------------------------------------------------
+    # Point coordinates: space="shape" is Fusion's own (X a fraction of width, Y of
+    # height, relative to the mask Center and scaled by Size; handles are offsets from
+    # their point). space="image" is 0..1 from the bottom-left, like Center.
+
+    @server.tool()
+    def fusion_create_mask_tool(
+        mask_type: str,
+        name: str | None = None,
+        points: list | None = None,
+        closed: bool = True,
+        frame: float | None = None,
+        space: str = "shape",
+        center: list[float] | None = None,
+        width: float | None = None,
+        height: float | None = None,
+        angle: float | None = None,
+        size: float | None = None,
+        soft_edge: float | None = None,
+        border_width: float | None = None,
+        invert: bool | None = None,
+        level: float | None = None,
+        solid: bool | None = None,
+        paint_mode: str | None = None,
+        attach_to: str | None = None,
+        attach_input: str = "EffectMask",
+        combine_with: str | None = None,
+        image_source: str | None = None,
+        replace: bool = False,
+        x: float | None = None,
+        y: float | None = None,
+    ) -> dict:
+        """Create a mask (polygon, bspline, ellipse, rectangle, triangle, multipoly, bitmap,
+        wand, ranges) with its shape and properties, optionally attached to attach_to's
+        EffectMask, in one undo step. points: [{x, y, lx, ly, rx, ry}] (polygon handles
+        optional; bspline x/y only; triangle = 3 image-space corners). With frame the shape
+        is keyed, otherwise static. combine_with: existing mask fed into this mask's
+        EffectMask; this mask is applied onto it by paint_mode (Subtract = combine_with minus this mask). Ellipse Height is
+        width-relative; Rectangle Height is height-relative. Rolls back on failure."""
+
+        return fusion_create_mask(
+            mask_type, name=name, points=points, closed=closed, frame=frame, space=space,
+            center=center, width=width, height=height, angle=angle, size=size, soft_edge=soft_edge,
+            border_width=border_width, invert=invert, level=level, solid=solid, paint_mode=paint_mode,
+            attach_to=attach_to, attach_input=attach_input, combine_with=combine_with,
+            image_source=image_source, replace=replace, x=x, y=y,
+        )
+
+    @server.tool()
+    def fusion_get_mask_shape_tool(
+        node_name: str,
+        frame: float | None = None,
+        shape_index: int | None = None,
+        space: str = "shape",
+        include_keys: bool = False,
+    ) -> dict:
+        """Read a mask's points at a frame (static, key, or interpolated) plus its key frames.
+        B-spline values between keys are a linear estimate (Fusion hides them from scripts).
+        Ellipse/Rectangle/Triangle return their parameters instead."""
+
+        return fusion_get_mask_shape(node_name, frame=frame, shape_index=shape_index, space=space, include_keys=include_keys)
+
+    @server.tool()
+    def fusion_set_mask_shape_tool(
+        node_name: str,
+        points: list,
+        closed: bool = True,
+        frame: float | None = None,
+        replace: bool = False,
+        shape_index: int | None = None,
+        space: str = "shape",
+    ) -> dict:
+        """Set a polygon/bspline/MultiPoly shape: static without frame, keyed with frame.
+        Overwriting a shape or key, or making an animated shape static, needs replace=true.
+        A key must have the same point count as the other keys (POINT_COUNT_MISMATCH)."""
+
+        return fusion_set_mask_shape(
+            node_name, points, closed=closed, frame=frame, replace=replace, shape_index=shape_index, space=space
+        )
+
+    @server.tool()
+    def fusion_animate_mask_tool(
+        node_name: str,
+        keys: list[dict],
+        closed: bool = True,
+        replace: bool = False,
+        clear_existing: bool = False,
+        shape_index: int | None = None,
+        space: str = "shape",
+    ) -> dict:
+        """Key a shape at several frames in one undo step: keys=[{frame, points}]. Every key
+        needs the same point count. replace=true overwrites existing keys/static shape;
+        clear_existing=true (with replace) drops all existing keys first."""
+
+        return fusion_animate_mask(
+            node_name, keys, closed=closed, replace=replace, clear_existing=clear_existing,
+            shape_index=shape_index, space=space,
+        )
+
+    @server.tool()
+    def fusion_edit_mask_points_tool(
+        node_name: str,
+        ops: list[dict],
+        frame: float | None = None,
+        shape_index: int | None = None,
+        space: str = "shape",
+    ) -> dict:
+        """Edit points with ops applied in order, 0-based index: {op: move, index, x, y | dx, dy},
+        {op: insert, index, x, y, lx..}, {op: delete, index}, {op: set_handles, index, lx, ly, rx, ry}.
+        Animated shapes need frame; insert/delete then apply to every key."""
+
+        return fusion_edit_mask_points(node_name, ops, frame=frame, shape_index=shape_index, space=space)
+
+    @server.tool()
+    def fusion_set_mask_properties_tool(node_name: str, properties: dict, shape_index: int | None = None) -> dict:
+        """Set mask properties in one undo step: soft_edge, border_width, invert, level, solid,
+        paint_mode, motion_blur, quality, shutter_angle, output_size, use_frame_format,
+        mask_width, mask_height, center, width, height, angle, size, corner_radius, filter,
+        channel (bitmap) or exact input ids. Refuses animated/linked inputs."""
+
+        return fusion_set_mask_properties(node_name, properties, shape_index=shape_index)
+
+    @server.tool()
+    def fusion_attach_mask_to_track_tool(
+        mask_node: str,
+        tracker_node: str,
+        tracker_output: str = "UnsteadyPosition",
+        keep_offset: bool = True,
+        follow_angle: bool = False,
+        follow_size: bool = False,
+        replace: bool = False,
+        allow_risky: bool = False,
+    ) -> dict:
+        """Make a mask follow a track. Tracker: Center driven by UnsteadyPosition (keeps the
+        mask's offset via an expression), optional angle/size. Planar Tracker: inserts a
+        PlanarTransform after the mask driven by the tracker's Track. Refuses scripted-tracked
+        Trackers with an IntelliTrack slot (froze Fusion 21.2) unless allow_risky=true."""
+
+        return fusion_attach_mask_to_track(
+            mask_node, tracker_node, tracker_output=tracker_output, keep_offset=keep_offset,
+            follow_angle=follow_angle, follow_size=follow_size, replace=replace, allow_risky=allow_risky,
+        )
+
+    @server.tool()
+    def fusion_multipoly_add_shape_tool(
+        node_name: str,
+        points: list,
+        closed: bool = True,
+        frame: float | None = None,
+        paint_mode: str | None = None,
+        space: str = "shape",
+    ) -> dict:
+        """Add a sub-shape to a MultiPoly mask (reuses the first one while empty); paint_mode
+        combines it with the shapes before it. Returns its shape_index."""
+
+        return fusion_multipoly_add_shape(node_name, points, closed=closed, frame=frame, paint_mode=paint_mode, space=space)
+
+    @server.tool()
+    def fusion_mask_from_matte_sequence_tool(
+        path: str | None = None,
+        source_node: str | None = None,
+        channel: str = "Alpha",
+        name: str | None = None,
+        invert: bool = False,
+        attach_to: str | None = None,
+        attach_input: str = "EffectMask",
+        replace: bool = False,
+    ) -> dict:
+        """BitmapMask from a matte: path (first frame of a sequence, or a movie; adds a Loader)
+        or source_node (an image node). channel: Alpha, Luminance, Red, ... Route for
+        external segmentation mattes."""
+
+        return fusion_mask_from_matte_sequence(
+            path=path, source_node=source_node, channel=channel, name=name, invert=invert,
+            attach_to=attach_to, attach_input=attach_input, replace=replace,
+        )
 
     return server
 
