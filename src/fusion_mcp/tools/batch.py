@@ -6,12 +6,12 @@ from typing import Any
 
 from fusion_mcp.errors import failure
 from fusion_mcp.fusion_connection import (
+    node_count,
     composition_summary,
     current_time_for,
     flow_position_for,
     flow_view_for,
     inspect_node,
-    list_nodes,
     plain_value,
     safe_call,
 )
@@ -54,7 +54,7 @@ def fusion_create_graph(
     if validation_error:
         return validation_error
 
-    previous = {"composition": composition_summary(comp), "node_count": len(list_nodes(comp))}
+    previous = {"composition": composition_summary(comp), "node_count": node_count(comp)}
     node_map: dict[str, dict[str, Any]] = {}
     created_nodes: list[tuple[str, Any]] = []
     created_connections: list[tuple[str, Any]] = []

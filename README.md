@@ -29,6 +29,9 @@ This project starts conservatively: prove the Fusion connection first, then expo
 - v0.4.0 Phase 4 (2026-12-10): Magic Mask (points, track, status, matte finesse), Camera Tracker
   (auto track, solve, solve report, scene export) and Surface Tracker creation; 3D nodes and 3D
   scene links in `fusion_create_node` / `fusion_connect_nodes`. Render-verified on Fusion Studio 21.2
+- v0.6.0 Phase 6 (2026-12-11): workflow macros. `fusion_setup_roto`, `fusion_setup_screen_replace`,
+  `fusion_setup_stabilize` and `fusion_setup_camera_track_scene` build a whole setup in one call;
+  each finished output is render-verified against a known synthetic truth
 - v0.5.1 (2026-12-11): Surface Tracker tracking from a script (`fusion_surface_tracker_track`),
   render-verified; Phase 4 had wrongly concluded it was UI-only
 - v0.5.0 Phase 5 (2026-12-11): Resolve bridge. Comps move between Fusion Studio and Resolve timeline
@@ -761,6 +764,77 @@ blocks Resolve's scripting, so `resolve_*` tools report `RESOLVE_BLOCKED_BY_DIAL
 Resolve 21.2.1 ships its own MCP server (`ResolveMCP.exe`, 19 general tools, no Fusion-page tools);
 `briefs/native_mcp_diff_2026-12-11.md` compares the two.
 
+## Workflow Macros (v0.6 Phase 6)
+
+Four macros build a complete setup in one call. Each runs the same tools you would call one by one,
+so every step keeps its own undo group, guards and tracking job. A macro checks its arguments, the
+node names it will create (`name_prefix`, default `Roto1`, `ScreenReplace1`, ...) and `confirm`
+**before** changing anything. It then stops at the first step that fails, or whose tracking job is
+still running after `timeout_s`, and reports what it built so far (`partial_changes`,
+`failed_step`, `remaining_steps`). Every result lists `nodes` by role, the `output_node` to view or
+merge, and each step's summary and job. Coordinates are 0..1 image space (origin bottom left).
+`track=false` builds the nodes without tracking and needs no `confirm`.
+
+Roto a moving subject with Magic Mask (Fusion Studio). Strokes go on the reference frame, and the
+matte is tracked forward, backward or both ways from it:
+
+```json
+{"tool": "fusion_setup_roto", "source_node": "Plate",
+ "points": [{"x": 0.42, "y": 0.55, "positive": true}, {"x": 0.9, "y": 0.9, "positive": false}],
+ "reference_frame": 0, "confirm": true}
+```
+
+Roto with a shape that follows a tracked feature. The ellipse sits on a MatteControl (inverted
+Garbage matte, post-multiplied), so `output_node` is the plate cut out; `track_point` takes optional
+`pattern_width` / `search_width`-style sizes:
+
+```json
+{"tool": "fusion_setup_roto", "source_node": "Plate", "method": "ellipse",
+ "center": {"x": 0.3, "y": 0.5}, "width": 0.16, "height": 0.28,
+ "track_point": {"x": 0.3, "y": 0.5, "pattern_width": 0.06, "pattern_height": 0.1}, "confirm": true}
+```
+
+Static polygon roto (build only), to animate later with `fusion_animate_mask`:
+
+```json
+{"tool": "fusion_setup_roto", "source_node": "Plate", "method": "polygon",
+ "points": [[0.6, 0.6], [0.8, 0.6], [0.8, 0.8], [0.6, 0.8]], "track": false}
+```
+
+Replace a phone or monitor screen. A Planar Tracker tracks the screen quad (or a wider `region`
+on the same surface), then corner-pins the replacement onto it; its output is the finished plate:
+
+```json
+{"tool": "fusion_setup_screen_replace", "plate_node": "Plate", "replacement_node": "NewScreen",
+ "corners": {"top_left": {"x": 0.35, "y": 0.65}, "top_right": {"x": 0.65, "y": 0.65},
+             "bottom_right": {"x": 0.65, "y": 0.35}, "bottom_left": {"x": 0.35, "y": 0.35}},
+ "confirm": true}
+```
+
+Stabilise a shot. With a point Tracker (2+ points for rotation or scaling; reference `start`,
+`end` or `frame`):
+
+```json
+{"tool": "fusion_setup_stabilize", "source_node": "Plate",
+ "points": [{"x": 0.3, "y": 0.4}, {"x": 0.7, "y": 0.6}], "rotation": true, "confirm": true}
+```
+
+Or by holding a flat surface steady with a Planar Tracker:
+
+```json
+{"tool": "fusion_setup_stabilize", "source_node": "Plate", "method": "planar",
+ "points": [[0.3, 0.3], [0.7, 0.3], [0.7, 0.7], [0.3, 0.7]], "confirm": true}
+```
+
+Camera-track a shot into a 3D scene (Fusion Studio): Camera Tracker, Auto Track, Solve (it stops
+before solving when fewer than 8 usable tracks survive) and Fusion's own Export. The result has
+the solve error in pixels and the exported Camera3D, PointCloud3D, ground plane and Renderer3D:
+
+```json
+{"tool": "fusion_setup_camera_track_scene", "source_node": "Plate",
+ "focal_length_mm": 35, "film_gate": "BMD_URSA_4K_16x9", "confirm": true}
+```
+
 ## Testing
 
 Run unit tests and lint:
@@ -814,8 +888,9 @@ cycles wrote EXR files successfully.
 
 ## Versioning
 
-The project uses semantic versioning. The current release is `0.5.1`: v0.1 control (guarded
+The project uses semantic versioning. The current release is `0.6.0`: v0.1 control (guarded
 editing, graph building, diagnostics, graph export, Saver-targeted rendering), the v0.2
 settings, button/job, preview-render and mask tools, the v0.3 Tracker and Planar Tracker tools,
-the v0.4 Magic Mask, Camera Tracker and Surface Tracker tools, and the v0.5 Resolve bridge. Reserve `1.0.0` for broader production
+the v0.4 Magic Mask, Camera Tracker and Surface Tracker tools, the v0.5 Resolve bridge, and the
+v0.6 workflow macros. Reserve `1.0.0` for broader production
 confidence across more Fusion/Resolve versions and larger real-world comps.

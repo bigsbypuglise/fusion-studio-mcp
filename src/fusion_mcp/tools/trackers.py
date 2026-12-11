@@ -861,6 +861,30 @@ def _operation_values(
     return values, None
 
 
+def _park_playhead(comp: Any, tool: Any) -> float | None:
+    """Move the playhead to the Match Move reference frame.
+
+    Live 21.2: after a scripted playhead move, a match-moving Tracker renders the frame
+    under the playhead unprocessed (preview and Saver renders alike) until the Tracker is
+    viewed there; every other frame is right. On the reference frame the stabilised image
+    is the input image, so parking the playhead there makes every frame render right.
+    """
+
+    start, end = _comp_range(comp)
+    reference = plain_value(safe_call(tool, "GetInput", "Reference"))
+    by_mode = {REFERENCE_MODES["start"]: start, REFERENCE_MODES["start_and_end"]: start, REFERENCE_MODES["end"]: end}
+    frame = by_mode.get(reference)
+    if reference == REFERENCE_MODES["custom"]:
+        frame = _number(plain_value(safe_call(tool, "GetInput", "CustomTime")))
+    if frame is None:
+        return None  # select_time: Fusion's own choice, left alone
+    try:
+        comp.CurrentTime = float(frame)
+    except Exception:  # noqa: BLE001 - Fusion bridge can raise opaque errors
+        safe_call(comp, "SetAttrs", {"COMPN_CurrentTime": float(frame)})
+    return float(frame)
+
+
 def _apply_operation(
     operation: str, node_name: str, options: dict[str, Any], foreground_node: str | None, replace: bool
 ) -> dict[str, Any]:
@@ -904,6 +928,9 @@ def _apply_operation(
         foreground = _input(tool, "Foreground")
         if foreground is None or safe_call(foreground, "GetConnectedOutput") is None:
             warnings.append("Nothing is on the Foreground input: corner/perspective positioning has nothing to place.")
+    playhead = _park_playhead(comp, tool) if mode == "match_move" else None
+    if playhead is not None:
+        warnings.append(f"The playhead was moved to the reference frame {playhead:g}; see playhead_frame.")
     return {
         "success": True,
         "operation": operation,
@@ -911,6 +938,7 @@ def _apply_operation(
         "node_name": node_name,
         "mode": mode,
         "foreground_node": foreground_node,
+        "playhead_frame": playhead,
         "changes": changes,
         "warnings": warnings,
         "errors": [],

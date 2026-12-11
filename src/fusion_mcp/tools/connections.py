@@ -6,6 +6,7 @@ from typing import Any
 
 from fusion_mcp.errors import failure
 from fusion_mcp.fusion_connection import (
+    node_count,
     attrs_for,
     compact_attrs,
     composition_summary,
@@ -281,7 +282,7 @@ def fusion_create_node(
             suggested_fix="Pass settings like {'Blend': 0.5, 'Center': {'x': 0.5, 'y': 0.5}}.",
         ) | {"requested_state": {"tool_id": tool_id, "settings": plain_value(settings)}}
 
-    previous = {"node_count": len(list_nodes(comp))}
+    previous = {"node_count": node_count(comp)}
     requested = {
         "tool_id": tool_id,
         "name": name,
@@ -313,7 +314,7 @@ def fusion_create_node(
     setting_failures = [item for item in setting_results if not item.get("success")]
     confirmed = {
         "node": inspect_node(comp, _find_tool(comp, confirmed_name or "")[0] or "", tool),
-        "node_count": len(list_nodes(comp)),
+        "node_count": node_count(comp),
         "settings": setting_results,
     }
     warnings = []
@@ -625,7 +626,7 @@ def fusion_delete_node(node_name: str, confirm: bool = False) -> dict[str, Any]:
     previous = {
         "node": inspect_node(comp, internal_id, tool),
         "connections": _node_connection_state(comp, node_name),
-        "node_count": len(list_nodes(comp)),
+        "node_count": node_count(comp),
     }
     requested = {"node_name": node_name, "confirm": confirm}
     try:
@@ -644,7 +645,7 @@ def fusion_delete_node(node_name: str, confirm: bool = False) -> dict[str, Any]:
 
     confirmed = {
         "node_exists": _find_tool(comp, node_name)[1] is not None,
-        "node_count": len(list_nodes(comp)),
+        "node_count": node_count(comp),
     }
     success = confirmed["node_exists"] is False
     response = _stateful_success(

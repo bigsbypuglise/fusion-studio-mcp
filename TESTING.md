@@ -380,6 +380,29 @@ Last run, 2026-12-11, Windows 11, Resolve Studio 21.2.1.7 and Fusion Studio 21.2
 All 22 Fusion live tests across the other `tests/test_live_*.py` files passed afterwards (23 in v0.5.1, with the Surface Tracker track test), through the new
 connection guard. 151 unit tests passed; ruff clean.
 
+## Phase 6 Workflow Macros (v0.6)
+
+Unit tests: `tests/test_workflows.py` stubs the tools each macro calls. They cover refusals before any
+change (confirm, bad points or corners, names in use, missing nodes, export roles), the step order for
+every method, stopping at a failed step or an unfinished job with `partial_changes`, and that
+expression-driven inputs are reported and not evaluated.
+
+Live tests: `tests/test_live_phase6.py` (Fusion Studio; Magic Mask and Camera Tracker are `studio_only`).
+
+| Macro | Check | Result |
+|---|---|---|
+| `fusion_setup_roto` magic_mask | matte IoU vs ground-truth ellipse, frames 0 / 6 / 12 | 0.9994 / 0.9994 / 0.9993 |
+| `fusion_setup_roto` ellipse + track | cut-out IoU, frames 0 / 6 / 12 | 1.0000 / 1.0000 / 1.0000 |
+| `fusion_setup_roto` polygon, build only | alpha centroid vs requested square | (0.7, 0.7) exactly |
+| `fusion_setup_screen_replace` | insert centroid vs moving quad, frames 0 / 10 / 20 | 0.25 / 0.52 / 0.58 px |
+| `fusion_setup_stabilize` tracker | square drift over 0-20 | 0.0 px |
+| `fusion_setup_stabilize` planar | red dot drift over 0-20 | 0.28 px |
+| `fusion_setup_camera_track_scene` | usable tracks, solve error, exported renderer | 93, 0.031 px, point cloud renders |
+
+All inputs are synthetic plates with a known truth; none of this has met real footage yet.
+
+Last run, 2026-12-11, Windows 11, Fusion Studio 21.2: all 28 Fusion live tests (`tests/test_live_*.py` except Resolve) passed in 19.5 min; 168 unit tests passed; ruff clean.
+
 ## Production Safety
 
 Do not run future write-operation tests on an important comp. Use a new disposable composition and save test outputs under `examples/` or `deliverables/test-renders/`.
